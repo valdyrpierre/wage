@@ -1,4 +1,22 @@
+// ============================================================
+// shared.js
+// ============================================================
+// Code used identically across multiple pages (dashboard, budget, profile,
+// shifts) lives here instead of being copy-pasted into each page's own
+// script file. Load this BEFORE the page's own script:
+//
+//   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+//   <script src="shared.js"></script>
+//   <script src="dashboard.js"></script>   <!-- (or budget.js / myprofile.js / shifts.js) -->
+//
+// Each page still creates its own `supabaseClient` (since the Supabase
+// URL/key setup lives at the top of each page's own script) — the
+// functions here just reference that global once it exists, which is fine
+// since they're only ever CALLED after the page's script has already run.
 
+// Makes text safe to place inside an HTML template string. Anything a user can type
+// (company names, job titles) goes through this first, so "<img onerror=...>" shows up
+// as plain text instead of running as code.
 function escapeHtml(value) {
     return String(value ?? '')
         .replace(/&/g, '&amp;')
@@ -12,7 +30,14 @@ function escapeHtml(value) {
 function formatMoney(n) {
     // thousands commas ($4,975.93) so big money reads like a finance app
     return '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}.
+}
+
+// ============================================================
+// OVERTIME + LUNCH BREAK CALCULATION
+// ============================================================
+// If you ever change the overtime rate, the weekly threshold, or how lunch
+// breaks factor into pay, this is now the ONLY place that needs updating —
+// every page that includes shared.js picks up the change automatically.
 
 const OVERTIME_WEEKLY_THRESHOLD = 40; // hours per week before overtime kicks in
 const OVERTIME_MULTIPLIER = 1.5;      // "time and a half" pay rate for overtime hours
