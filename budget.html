@@ -8,6 +8,7 @@
     <title>Budget</title>
     <link rel="stylesheet" href="nav-styles.css">
     <link rel="stylesheet" href="budget-styles.css?v=7">
+    <link rel="stylesheet" href="outlook-styles.css?v=1">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <link rel="stylesheet" href="assistant.css?v=1">
 </head>
@@ -24,6 +25,7 @@
         <div class="nav-links">
             <a href="dashboard.html" class="nav-link">Dashboard</a>
             <a href="budget.html" class="nav-link active">Budget</a>
+            <a href="schedule.html" class="nav-link">Schedule</a>
             <a href="shifts.html" class="nav-link">Shifts</a>
             <a href="userinfo.html" class="nav-link">My Jobs</a>
             <a href="myprofile.html" class="nav-link">Profile</a>
@@ -39,6 +41,7 @@
     <div class="jump-bar">
         <div class="jump-links">
             <a href="#sec-summary">Summary</a>
+            <a href="#sec-outlook">Outlook</a>
             <a href="#sec-bills">Bills</a>
             <a href="#sec-add">Add a Bill</a>
         </div>
@@ -73,6 +76,38 @@
                 <div class="progress-bar-fill" id="summary-progress-fill"></div>
             </div>
             <p class="income-line" id="income-list">Loading...</p>
+        </section>
+
+        <section class="outlook-section" id="sec-outlook">
+            <h2>Budget Outlook <span class="outlook-month" id="outlook-month-label"></span></h2>
+            <p class="section-subtext">See if your bills are covered next month, and try different weekly hours.</p>
+
+            <div class="outlook-tabs" role="tablist" aria-label="Month to look at">
+                <button type="button" id="outlook-this" class="outlook-tab" role="tab" aria-selected="false">This month</button>
+                <button type="button" id="outlook-next" class="outlook-tab active" role="tab" aria-selected="true">Next month</button>
+            </div>
+
+            <div class="summary-box sched-gap-box" id="outlook-gap-box">
+                <span class="label" id="outlook-gap-title">Loading...</span>
+                <span class="value" id="outlook-gap-amount">—</span>
+            </div>
+            <p class="sched-gap-detail" id="outlook-gap-detail"></p>
+            <p class="outlook-advice" id="outlook-advice"></p>
+
+            <div class="summary-grid-4 outlook-boxes">
+                <div class="summary-box" id="outlook-earned-box" hidden><span class="label">Already earned</span><span class="value" id="outlook-earned">$0.00</span><span class="sub">finished shifts this month</span></div>
+                <div class="summary-box"><span class="label">Bills due</span><span class="value" id="outlook-bills">$0.00</span><span class="sub" id="outlook-bills-sub"></span></div>
+                <div class="summary-box"><span class="label">Scheduled shifts</span><span class="value" id="outlook-scheduled">$0.00</span><span class="sub" id="outlook-scheduled-sub"></span></div>
+                <div class="summary-box"><span class="label">Planned hours</span><span class="value" id="outlook-planned">$0.00</span><span class="sub" id="outlook-planned-sub"></span></div>
+                <div class="summary-box"><span class="label">Expected take-home</span><span class="value" id="outlook-takehome">$0.00</span><span class="sub" id="outlook-takehome-sub"></span></div>
+            </div>
+
+            <h3>Try different hours</h3>
+            <details class="hint-details"><summary>How do planned hours work?</summary>
+                <p class="hint">Change the hours per week and the numbers above update right away. The planned hours only fill the weeks that have nothing scheduled for that job yet. Shifts you add on the Schedule page always count first.</p>
+            </details>
+            <div id="outlook-plan" class="outlook-plan"></div>
+            <button type="button" id="outlook-reset" class="outlook-reset">Use my usual hours</button>
         </section>
 
         <section class="bill-schedules" id="sec-bills">
@@ -129,8 +164,10 @@
         </footer>
     </main>
 
-    <script src="shared.js?v=3"></script>
-    <script src="budget.js?v=9"></script>
+    <script src="shared.js?v=4"></script>
+    <script src="schedule-core.js?v=1"></script>
+    <script src="budget.js?v=10"></script>
+    <script src="outlook.js?v=1"></script>
     <script src="assistant.js?v=2"></script>
 </body>
 
