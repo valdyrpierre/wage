@@ -1,0 +1,207 @@
+/* outlook-styles.css - the Budget Outlook card on the Budget page */
+
+@media (min-width: 861px) {
+    .outlook-section { grid-area: outlook; }
+}
+
+.outlook-section .hint {
+    font-size: 0.78rem;
+    color: #94a3b8;
+    margin-top: 10px;
+}
+
+body.dark .outlook-section .hint { color: #8ea0b8; }
+
+.outlook-section h3 {
+    font-size: 0.95rem;
+    color: #334155;
+    margin: 20px 0 8px;
+}
+
+.outlook-month { font-size: 0.85rem; font-weight: 500; color: #64748b; }
+
+.outlook-tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+
+.outlook-tab {
+    flex: 0 1 auto;
+    background: transparent;
+    border: 1px solid #0f766e;
+    color: #0f766e;
+    padding: 8px 16px;
+    border-radius: 999px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.outlook-tab.active { background: #0f766e; color: #fff; }
+
+.outlook-tab:focus-visible,
+.outlook-step:focus-visible,
+.outlook-reset:focus-visible { outline: 2px solid #0f766e; outline-offset: 2px; }
+
+.outlook-section .sched-gap-detail { margin-top: 12px; }
+
+.outlook-advice {
+    margin-top: 8px;
+    font-size: 0.92rem;
+    font-weight: 600;
+    color: #0f766e;
+    line-height: 1.45;
+}
+
+.outlook-advice:empty { display: none; }
+
+.outlook-boxes { margin-top: 16px; }
+
+.outlook-boxes .summary-box .sub { display: block; margin-top: 4px; font-size: 0.75rem; color: #64748b; }
+
+.outlook-plan { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+
+.outlook-plan-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px;
+    padding: 12px 14px;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background: #f8fafc;
+}
+
+.outlook-plan-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 200px; }
+
+.outlook-plan-job { font-weight: 600; color: #0f172a; overflow-wrap: anywhere; }
+
+.outlook-plan-sub { font-size: 0.78rem; color: #64748b; }
+
+.outlook-plan-controls { display: flex; align-items: center; gap: 8px; }
+
+.outlook-plan-controls input[type="number"] { width: 76px; text-align: center; padding: 8px 6px; font-variant-numeric: tabular-nums; }
+
+.outlook-plan-unit { font-size: 0.8rem; color: #64748b; }
+
+.outlook-step {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    border: 1px solid #0f766e;
+    background: transparent;
+    color: #0f766e;
+    font-size: 1.2rem;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.outlook-step:hover { background: #0f766e; color: #fff; }
+
+.outlook-reset {
+    background: transparent;
+    border: 1px solid #94a3b8;
+    color: #475569;
+    padding: 7px 14px;
+    border-radius: 8px;
+    font-size: 0.8rem;
+    cursor: pointer;
+}
+
+.outlook-reset:hover { background: #e2e8f0; }
+
+body.dark .outlook-section h3,
+body.dark .outlook-plan-job { color: #f1f5f9; }
+
+body.dark .outlook-month,
+body.dark .outlook-plan-sub,
+body.dark .outlook-plan-unit,
+body.dark .outlook-boxes .summary-box .sub { color: #8ea0b8; }
+
+body.dark .outlook-tab { border-color: #10b981; color: #34d399; }
+
+body.dark .outlook-tab.active { background: #10b981; color: #04130d; }
+
+body.dark .outlook-advice { color: #34d399; }
+
+body.dark .outlook-plan-row { background: #0a1222; border-color: #1e2d49; }
+
+body.dark .outlook-step { border-color: #10b981; color: #34d399; }
+
+body.dark .outlook-step:hover { background: #10b981; color: #04130d; }
+
+body.dark .outlook-reset { border-color: #334155; color: #cbd5e1; }
+
+body.dark .outlook-reset:hover { background: #1e293b; }
+
+@media (max-width: 520px) {
+    .outlook-plan-controls { width: 100%; justify-content: space-between; }
+    .outlook-plan-controls input[type="number"] { flex: 1; }
+}
+
+/* ---- small shared pieces the dashboard stylesheet used to provide ---- */
+.section-subtext { color: #64748b; font-size: 0.9rem; margin-bottom: 14px; }
+.summary-grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.summary-grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.summary-box .sub { display: block; font-size: 0.75rem; color: #64748b; margin-top: 4px; }
+.hint-details { margin-top: 8px; }
+.hint-details > summary { font-size: 0.8rem; font-weight: 600; color: #0f766e; cursor: pointer; padding: 2px 0; }
+.hint-details[open] > summary { margin-bottom: 6px; }
+body.dark .hint-details > summary { color: #5eead4; }
+body.dark .section-subtext, body.dark .summary-box .sub { color: #94a3b8; }
+@media (max-width: 860px) {
+    .summary-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+    .summary-grid-3 .summary-box { padding: 8px 6px; }
+    .summary-grid-3 .value { font-size: 1.05rem; }
+}
+
+/* the left over / short box */
+.sched-gap-box.gap-ok {
+    background: #f0fdf4;
+    border-color: #86efac;
+}
+.sched-gap-box.gap-ok .value { color: #15803d; }
+.sched-gap-box.gap-short {
+    background: #fef2f2;
+    border-color: #fca5a5;
+}
+.sched-gap-box.gap-short .value { color: #b91c1c; }
+.sched-gap-detail {
+    margin-top: 12px;
+    font-size: 0.92rem;
+    color: #334155;
+    line-height: 1.45;
+}
+body.dark .sched-gap-box.gap-ok { background: #0a2a1e; border-color: rgba(16, 185, 129, 0.45); }
+body.dark .sched-gap-box.gap-short { background: #2a1015; border-color: rgba(248, 113, 113, 0.45); }
+body.dark .sched-gap-box.gap-short .value { color: #f87171; }
+.outlook-section .sched-gap-detail { margin-top: 12px; }
+.outlook-boxes .summary-box .sub { display: block; margin-top: 4px; font-size: 0.75rem; color: #64748b; }
+body.dark .outlook-boxes .summary-box .sub { color: #8ea0b8; }
+
+/* dark mode for the pieces above */
+body.dark .outlook-section h3,
+body.dark .outlook-section .summary-box .value { color: #f1f5f9; }
+body.dark .outlook-section .summary-box .label,
+body.dark .outlook-section .sched-gap-detail,
+body.dark .outlook-section .section-subtext,
+body.dark .outlook-section .hint,
+body.dark .outlook-section label { color: #94a3b8; }
+body.dark .outlook-section .summary-box { background: #0a1222; border-color: #1e2d49; color: #e2e8f0; }
+body.dark .outlook-section .sched-gap-box.gap-ok { background: #0a2a1e; border-color: rgba(16, 185, 129, 0.45); }
+body.dark .outlook-section .sched-gap-box.gap-short { background: #2a1015; border-color: rgba(248, 113, 113, 0.45); }
+
+/* the outlook is a full width card above the bills */
+@media (min-width: 900px) {
+    main {
+        grid-template-areas:
+            "summary   summary"
+            "outlook   outlook"
+            "schedules add"
+            "schedules foot";
+        grid-template-rows: auto auto auto 1fr;
+    }
+    .outlook-section { grid-area: outlook; }
+}
+body.dark .outlook-section .sched-gap-box.gap-ok .value { color: #34d399; }
+body.dark .outlook-section .sched-gap-box.gap-short .value { color: #f87171; }
+body.dark .outlook-section .sched-gap-box.gap-ok .label,
+body.dark .outlook-section .sched-gap-box.gap-short .label { color: #cbd5e1; }
