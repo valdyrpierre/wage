@@ -1002,6 +1002,7 @@ button:disabled {
             "hero     hero"
             "clock    earnings"
             "comm     totals"
+            "outlook  outlook"
             "schedule schedule"
             "chart    chart"
             "daily    month"
@@ -1018,6 +1019,7 @@ button:disabled {
     .commission-section   { grid-area: comm; }
     .pay-section          { grid-area: totals; }
     .income-monthly-graph { grid-area: chart; }
+    .outlook-section      { grid-area: outlook; }
     .schedule-section     { grid-area: schedule; }
     .daily-summary-section   { grid-area: daily; }
     .month-compare-section   { grid-area: month; }
@@ -1207,7 +1209,8 @@ button:disabled {
     .sched-time-row { grid-template-columns: 1fr; }
 }
 
-.schedule-section .hint {
+.schedule-section .hint,
+.outlook-section .hint {
     font-size: 0.78rem;
     color: #94a3b8;
     margin-top: 10px;
@@ -1762,6 +1765,7 @@ body.dark .section-subtext,
 body.dark .disclaimer,
 body.dark .hint,
 body.dark .schedule-section .hint,
+body.dark .outlook-section .hint,
 body.dark .sched-day-name,
 body.dark .sched-day-off,
 body.dark .sched-chip-job,
@@ -1876,3 +1880,171 @@ body.dark .header-right input[type="date"] {
 body.dark .tax-switch { background: #16233b; }
 body.dark .tax-switch-btn { color: #8ea0b8; }
 body.dark .tax-switch-btn.active { background: #10b981; color: #04130d; }
+
+
+/* ---------- BUDGET OUTLOOK ---------- */
+
+.outlook-section h3 {
+    font-size: 0.95rem;
+    color: #334155;
+    margin: 20px 0 8px;
+}
+
+.outlook-month { font-size: 0.85rem; font-weight: 500; color: #64748b; }
+
+.outlook-tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+
+.outlook-tab {
+    flex: 0 1 auto;
+    background: transparent;
+    border: 1px solid #0f766e;
+    color: #0f766e;
+    padding: 8px 16px;
+    border-radius: 999px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.outlook-tab.active { background: #0f766e; color: #fff; }
+.outlook-tab:focus-visible, .outlook-step:focus-visible, .outlook-reset:focus-visible { outline: 2px solid #0f766e; outline-offset: 2px; }
+
+.outlook-section .sched-gap-detail { margin-top: 12px; }
+
+.outlook-advice {
+    margin-top: 8px;
+    font-size: 0.92rem;
+    font-weight: 600;
+    color: #0f766e;
+    line-height: 1.45;
+}
+
+.outlook-advice:empty { display: none; }
+
+.outlook-boxes { margin-top: 16px; }
+.outlook-boxes .summary-box .sub { display: block; margin-top: 4px; font-size: 0.75rem; color: #64748b; }
+
+.outlook-plan { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+
+.outlook-plan-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px;
+    padding: 12px 14px;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background: #f8fafc;
+}
+
+.outlook-plan-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 200px; }
+.outlook-plan-job { font-weight: 600; color: #0f172a; overflow-wrap: anywhere; }
+.outlook-plan-sub { font-size: 0.78rem; color: #64748b; }
+
+.outlook-plan-controls { display: flex; align-items: center; gap: 8px; }
+.outlook-plan-controls input[type="number"] { width: 76px; text-align: center; padding: 8px 6px; font-variant-numeric: tabular-nums; }
+.outlook-plan-unit { font-size: 0.8rem; color: #64748b; }
+
+.outlook-step {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    border: 1px solid #0f766e;
+    background: transparent;
+    color: #0f766e;
+    font-size: 1.2rem;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.outlook-step:hover { background: #0f766e; color: #fff; }
+
+.outlook-reset {
+    background: transparent;
+    border: 1px solid #94a3b8;
+    color: #475569;
+    padding: 7px 14px;
+    border-radius: 8px;
+    font-size: 0.8rem;
+    cursor: pointer;
+}
+
+.outlook-reset:hover { background: #e2e8f0; }
+
+body.dark .outlook-section h3,
+body.dark .outlook-plan-job { color: #f1f5f9; }
+body.dark .outlook-month,
+body.dark .outlook-plan-sub,
+body.dark .outlook-plan-unit,
+body.dark .outlook-boxes .summary-box .sub { color: #8ea0b8; }
+body.dark .outlook-tab { border-color: #10b981; color: #34d399; }
+body.dark .outlook-tab.active { background: #10b981; color: #04130d; }
+body.dark .outlook-advice { color: #34d399; }
+body.dark .outlook-plan-row { background: #0a1222; border-color: #1e2d49; }
+body.dark .outlook-step { border-color: #10b981; color: #34d399; }
+body.dark .outlook-step:hover { background: #10b981; color: #04130d; }
+body.dark .outlook-reset { border-color: #334155; color: #cbd5e1; }
+body.dark .outlook-reset:hover { background: #1e293b; }
+
+@media (max-width: 520px) {
+    .outlook-plan-controls { width: 100%; justify-content: space-between; }
+    .outlook-plan-controls input[type="number"] { flex: 1; }
+}
+
+/* ============================================================
+   TIGHTER LAYOUT (less scrolling). keep this block at the very bottom
+   ============================================================ */
+
+main { gap: 14px; padding: 20px 16px 40px; }
+section { padding: 18px; border-radius: 16px; }
+section h2 { font-size: 1.15rem; margin-bottom: 10px; }
+
+/* the long explanations hide behind a small link */
+.hint-details { margin-top: 8px; }
+.hint-details > summary {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #0f766e;
+    padding: 2px 0;
+}
+.hint-details > summary::after { content: none; }
+.hint-details[open] > summary { margin-bottom: 6px; }
+body.dark .hint-details > summary { color: #5eead4; }
+
+/* the add / copy shift tools fold away */
+.sched-tools-wrap { margin-top: 14px; border-top: 1px solid #e2e8f0; padding-top: 10px; }
+.sched-tools-wrap > summary { font-weight: 700; font-size: 0.95rem; }
+.sched-tools-wrap .sched-tools { margin-top: 0; border-top: 0; padding-top: 0; }
+body.dark .sched-tools-wrap { border-top-color: #263449; }
+
+.sched-day { min-height: 84px; padding: 8px; }
+.summary-box { padding: 10px 12px; }
+
+@media (min-width: 861px) {
+    main {
+        max-width: 1400px;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-areas:
+            "hero     hero     hero"
+            "clock    earnings totals"
+            "comm     outlook  outlook"
+            "chart    outlook  outlook"
+            "schedule schedule schedule"
+            "daily    month    year"
+            "goal     goal     goal";
+    }
+    .commission-section, .income-monthly-graph { align-self: start; }
+    .pay-section .pay-box { padding: 10px; }
+}
+
+@media (max-width: 860px) {
+    main { gap: 12px; padding: 12px 12px 32px; }
+    section { padding: 14px; }
+    .sched-week-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+    .sched-day { min-height: 0; }
+    .summary-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+    .summary-grid-3 .summary-box { padding: 8px 6px; text-align: center; }
+    .summary-grid-3 .value { font-size: 1.05rem; }
+    .compare-grid { grid-template-columns: 1fr 1fr; gap: 6px; }
+}
