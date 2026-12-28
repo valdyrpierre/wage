@@ -16,20 +16,8 @@ window.addEventListener('error', (e) => showPageError(e.message));
 window.addEventListener('unhandledrejection', (e) => showPageError(e.reason && e.reason.message ? e.reason.message : String(e.reason)));
 
 // every page of the dashboard needs shared.js (money format, overtime). say so clearly if it did not load
-if (typeof formatMoney === 'undefined') {
-    throw new Error('shared.js did not load. Check that shared.js is uploaded in the same folder as dashboard.html');
-}
-
-// adds a listener only if the element is on the page, so one missing element
-// can't stop the whole script from loading
-function addListener(id, eventName, handler)
-{
-    const element = document.getElementById(id);
-    if (!element) {
-        console.warn('dashboard.js: no element with id "' + id + '" on this page, skipping it');
-        return;
-    }
-    element.addEventListener(eventName, handler);
+if (typeof formatMoney === 'undefined' || typeof scheduleUserId === 'undefined') {
+    throw new Error('shared.js or schedule-core.js did not load. Check that both are uploaded in the same folder as dashboard.html');
 }
 
 // TODO: replace with your actual Supabase project values
@@ -99,23 +87,7 @@ function addListener(id, eventName, handler)
             }
         }
 
-        function todayStr() {
-            // uses the LOCAL date (toISOString would give tomorrow's date after about 8pm Eastern)
-            const d = new Date();
-            const month = String(d.getMonth() + 1).padStart(2, '0');
-            const day = String(d.getDate()).padStart(2, '0');
-            return `${d.getFullYear()}-${month}-${day}`;
-        }
 
-        // Parses a "YYYY-MM-DD" string (like the value from a date input) as
-        // LOCAL midnight instead of UTC midnight. Using `new Date("2026-08-20")`
-        // directly parses it as UTC, which in US timezones actually lands on
-        // the evening of Aug 19 local time — causing the "day" picker to
-        // silently roll back one day. This avoids that.
-        function parseLocalDate(dateStr) {
-            const [year, month, day] = dateStr.split('-').map(Number);
-            return new Date(year, month - 1, day);
-        }
 
         // ---------- INIT ----------
         async function init() {
@@ -143,6 +115,7 @@ function addListener(id, eventName, handler)
 
             obtainCurrentUserInfo(firstname, lastname, user.email, user.id);
             if (!currentUser) return; // something was missing, the pop up already told the user
+            scheduleUserId = user.id;
             document.getElementById('user-name').textContent = firstname + ' ' + lastname;
 
             // second we ask the database for ALL of the user's jobs (one for each company)
@@ -179,11 +152,6 @@ function addListener(id, eventName, handler)
             return userJob;
         }
 
-        // the text for a job, like "Sonesta — Front Desk Associate". a job with no company just shows its title
-        function jobLabel(job)
-        {
-            return job.company ? job.company + ' — ' + job.job_title : job.job_title;
-        }
 
         // shows the selected job's name at the top, and fills the list of all the user's jobs.
         // the list opens when the user clicks on the job name
@@ -265,7 +233,6 @@ function addListener(id, eventName, handler)
             await renderMonthlyChart();
             await loadMonthCompare();
             await loadYearTotals();
-            await loadSaveGoalPlanner();
         }
 
         // switches the whole page to a different job
@@ -1182,7 +1149,7 @@ function addListener(id, eventName, handler)
             await loadDailySummaryForDate(document.getElementById('view-date').value || todayStr());
 
             loadRecentDays().catch(error => console.warn('last 7 days failed:', error.message));
-            updateScheduleCommission().catch(error => console.warn('commission for the bills comparison failed:', error.message)); // commission changes the left over
+            refreshHeroBudget().catch(error => console.warn('the budget boxes under the top card failed:', error.message)); // commission changes the left over
         }
 
         // first it will take the saved totals for each period, then if a shift is running
@@ -1282,8 +1249,7 @@ function addListener(id, eventName, handler)
             refreshTotals();
             renderMonthlyChart();
             renderRecentDays();
-            if (scheduleWeekStart) renderScheduleSummary(); // the schedule estimate also shows after tax
-            renderOutlookResults();                         // and so does the budget outlook
+            renderHeroBudget();                             // the boxes under the top card show after tax too
         });
 
         // puts the tax rate the user typed last time back into the box
@@ -1549,15 +1515,79 @@ function addListener(id, eventName, handler)
         // - the $5 per repair and $35 per signup rates below are still used by
         //   the Save Goal Planner to show how many repairs or signups are needed.
 
-        const PHONE_REPAIR_RATE = 5;
-        const INSURANCE_SIGNUP_RATE = 35;
+
+        // ---------- THE BUDGET BOXES UNDER THE TOP CARD ----------
+        // bills due this month, left over / extra needed, and the pay scheduled this week.
+        // the full outlook lives on the Budget page, the schedule on the Schedule page
+        let heroBudget = null;
+
+        async function refreshHeroBudget()
+        {
+            if (!currentUser) return;
+
+            const now = new Date();
+            const month = {
+                start: new Date(now.getFullYear(), now.getMonth(), 1),
+                end: new Date(now.getFullYear(), now.getMonth() + 1, 1)
+            };
+            const weekStart = getWeekStartDate(now);
+            const fromDate = new Date(Math.min(getWeekStartDate(month.start), weekStart));
+            const toDate = new Date(Math.max(month.end, addDays(weekStart, 7)));
+
+            const [shifts, bills, commission] = await Promise.all([
+                obtainScheduledShifts(fromDate, toDate),
+                obtainMonthBills(month.start, month.end),
+                obtainMonthCommission(month.start, month.end)
+            ]);
+
+            heroBudget = { month, weekStart, shifts: shifts || [], bills, commission };
+            renderHeroBudget();
+        }
+
+        function renderHeroBudget()
+        {
+            if (!heroBudget) return;
+
+            const { month, weekStart, shifts, bills, commission } = heroBudget;
+            const keepShare = 1 - taxRate / 100;
+            const payById = calculateSchedulePay(shifts);
+            const week = summarizeSchedule(shifts, payById, weekStart, addDays(weekStart, 7));
+            const monthTotals = summarizeSchedule(shifts, payById, month.start, month.end);
+
+            document.getElementById('hero-sched').textContent = formatMoney(week.pay * keepShare);
+
+            const chip = document.getElementById('hero-gap-chip');
+            chip.classList.remove('gap-ok', 'gap-short');
+
+            if (bills === null) {
+                document.getElementById('hero-bills').textContent = '—';
+                document.getElementById('hero-gap-label').textContent = 'Bills not loaded';
+                document.getElementById('hero-gap').textContent = '—';
+                return;
+            }
+
+            const billsTotal = bills.reduce((sum, bill) => sum + parseFloat(bill.amount), 0);
+            const weeks = getWeeksInMonth(month);
+            const expected = (monthTotals.pay + commission) * keepShare; // the bills are paid from money after tax
+
+            document.getElementById('hero-bills').textContent = formatMoney(billsTotal);
+
+            if (expected >= billsTotal) {
+                document.getElementById('hero-gap-label').textContent = 'Left over this month';
+                document.getElementById('hero-gap').textContent = formatMoney(expected - billsTotal);
+                chip.classList.add('gap-ok');
+            } else {
+                document.getElementById('hero-gap-label').textContent = 'Extra needed per week';
+                document.getElementById('hero-gap').textContent = formatMoney((billsTotal - expected) / weeks);
+                chip.classList.add('gap-short');
+            }
+        }
 
         // ---------- INIT for this section ----------
         async function initWorkTracker() {
             // the Daily Summary is already filled in by refreshTotals(), so we start at the weekly snapshot
             await loadMonthCompare();
             await loadYearTotals();
-            await loadSaveGoalPlanner();
         }
 
         // ---------- DAILY SUMMARY ----------
@@ -1749,1160 +1779,6 @@ function addListener(id, eventName, handler)
             document.getElementById('year-avg-month').textContent = formatMoney(avgPerMonth);
         }
 
-        // ---------- SAVE GOAL PLANNER ----------
-        document.getElementById('goal-amount').addEventListener('input', loadSaveGoalPlanner);
-
-        async function loadSaveGoalPlanner() {
-            const goal = parseFloat(document.getElementById('goal-amount').value) || 0;
-            const now = new Date();
-            const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-            const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 1);
-
-            // reuse the existing bills table — bills due this month
-            const { data: bills } = await supabaseClient
-                .from('bills')
-                .select('*')
-                .eq('user_id', currentUser.userId)
-                .gte('due_date', monthStart.toISOString().split('T')[0])
-                .lt('due_date', monthEnd.toISOString().split('T')[0]);
-
-            const billsList = document.getElementById('goal-bills-list');
-            billsList.innerHTML = '';
-            let totalBills = 0;
-            let billsPaid = 0;
-
-            (bills || []).forEach(bill => {
-                const amt = parseFloat(bill.amount);
-                totalBills += amt;
-                if (bill.paid) billsPaid += amt;
-
-                const row = document.createElement('div');
-                row.className = 'goal-bill-row';
-                row.textContent = `${bill.name} — ${formatMoney(amt)}${bill.paid ? ' (paid)' : ''}`;
-                billsList.appendChild(row);
-            });
-
-            if (!bills || bills.length === 0) {
-                billsList.textContent = 'No bills found for this month.';
-            }
-
-            const billsLeft = totalBills - billsPaid;
-
-            document.getElementById('goal-total-bills').textContent = formatMoney(totalBills);
-            document.getElementById('goal-bills-paid').textContent = formatMoney(billsPaid);
-            document.getElementById('goal-bills-left').textContent = formatMoney(billsLeft);
-
-            const wagePay = await computeShiftsPay(monthStart, getTomorrowStart());
-            const commissionPay = await computeCommissions(monthStart, getTomorrowStart());
-            const incomeThisMonth = wagePay + commissionPay;
-
-            const target = goal + totalBills;
-            const progressPercent = target > 0 ? Math.min((incomeThisMonth / target) * 100, 100) : 0;
-            document.getElementById('goal-progress-fill').style.width = progressPercent + '%';
-            document.getElementById('goal-progress-label').textContent = `Goal Progress: ${progressPercent.toFixed(0)}%`;
-
-            const needed = Math.max(0, target - incomeThisMonth);
-            document.getElementById('goal-income-month').textContent = formatMoney(incomeThisMonth);
-            document.getElementById('goal-needed').textContent = formatMoney(needed);
-
-            const job = getSelectedJob();
-            const wage = job ? parseFloat(job.hourly_wage) : 0;
-            document.getElementById('goal-hours-needed').textContent = wage > 0 ? (needed / wage).toFixed(2) : '—';
-            document.getElementById('goal-repairs-needed').textContent = Math.ceil(needed / PHONE_REPAIR_RATE);
-            document.getElementById('goal-signups-needed').textContent = Math.ceil(needed / INSURANCE_SIGNUP_RATE);
-        }
-
-        // ============================================================
-        // WEEKLY SCHEDULE — the shifts the user is scheduled to work: week view, copy the week, estimate
-        // ============================================================
-        let scheduledShifts = [];     // the scheduled shifts around the week on screen (the month for the estimate too)
-        let scheduleWeekStart = null; // the Sunday of the week on screen
-        let scheduleBills = [];       // the bills due in the month the estimate is for (null if they could not be loaded)
-        let scheduleCommission = 0;   // the commission logged in that same month (before tax). commission is not scheduled, so it is added on top of the scheduled shifts
-        const MAX_COPY_WEEKS = 12;
-        let editingShiftId = null;    // the id of the scheduled shift being edited (null = the form adds a new shift)
-        let toastTimer = null;        // the timer that hides the small message at the bottom of the schedule
-
-        // Turns a Date into a "YYYY-MM-DD" string using the local date.
-        function dateToStr(date)
-        {
-            const month = String(date.getMonth() + 1).padStart(2, '0');
-            const day = String(date.getDate()).padStart(2, '0');
-            return `${date.getFullYear()}-${month}-${day}`;
-        }
-
-        // Returns a new Date that is N days after (or before, if N is negative) the given one.
-        function addDays(date, days)
-        {
-            const result = new Date(date);
-            result.setDate(result.getDate() + days);
-            return result;
-        }
-
-        // "14:30" or "14:30:00" -> 870 (minutes since midnight)
-        function timeToMinutes(timeStr)
-        {
-            const [hours, minutes] = timeStr.split(':').map(Number);
-            return hours * 60 + minutes;
-        }
-
-        // "14:30:00" -> "2:30 PM"
-        function formatClock(timeStr)
-        {
-            const [hours, minutes] = timeStr.split(':').map(Number);
-            const suffix = hours < 12 ? 'AM' : 'PM';
-            return `${hours % 12 || 12}:${String(minutes).padStart(2, '0')} ${suffix}`;
-        }
-
-        // Minutes between the start and the end of a shift. If the end is not after the start,
-        // the shift goes past midnight, so a day is added. The unpaid break is NOT taken out here.
-        function getRawShiftMinutes(shift)
-        {
-            const minutes = timeToMinutes(shift.end_time) - timeToMinutes(shift.start_time);
-            return minutes > 0 ? minutes : minutes + 24 * 60;
-        }
-
-        // Paid hours of a scheduled shift: the length of the shift minus the unpaid break.
-        function getScheduledHours(shift)
-        {
-            return Math.max(0, getRawShiftMinutes(shift) - (shift.break_minutes || 0)) / 60;
-        }
-
-        // Finds one of the user's jobs by its id.
-        function getScheduleJob(jobId)
-        {
-            return userJobs.find(job => String(job.id) === String(jobId));
-        }
-
-        // Gets the scheduled shifts of the user with a shift date from fromDate up to (not including) toDate.
-        // Returns null if they could not be loaded (for example the table was not created yet).
-        async function obtainScheduledShifts(fromDate, toDate)
-        {
-            const { data, error } = await supabaseClient
-                .from('scheduled_shifts')
-                .select('*')
-                .eq('user_id', currentUser.userId)
-                .gte('shift_date', dateToStr(fromDate))
-                .lt('shift_date', dateToStr(toDate))
-                .order('shift_date', { ascending: true })
-                .order('start_time', { ascending: true });
-
-            if (error) {
-                console.error('Could not load the schedule:', error);
-                return null;
-            }
-            return data || [];
-        }
-
-        // Saves new scheduled shifts (one row, or a whole copied week).
-        async function addScheduledShifts(rows)
-        {
-            const { error } = await supabaseClient.from('scheduled_shifts').insert(rows);
-            return error;
-        }
-
-        // Deletes one scheduled shift.
-        async function deleteScheduledShift(shiftId)
-        {
-            const { error } = await supabaseClient
-                .from('scheduled_shifts')
-                .delete()
-                .eq('id', shiftId)
-                .eq('user_id', currentUser.userId);
-            return error;
-        }
-
-        // Changes the times, job, date or break of one scheduled shift.
-        async function updateScheduledShift(shiftId, changes)
-        {
-            const { error } = await supabaseClient
-                .from('scheduled_shifts')
-                .update(changes)
-                .eq('id', shiftId)
-                .eq('user_id', currentUser.userId);
-            return error;
-        }
-
-        // Deletes every scheduled shift of the week on screen.
-        async function deleteScheduledWeek(weekStart)
-        {
-            const { error } = await supabaseClient
-                .from('scheduled_shifts')
-                .delete()
-                .eq('user_id', currentUser.userId)
-                .gte('shift_date', dateToStr(weekStart))
-                .lt('shift_date', dateToStr(addDays(weekStart, 7)));
-            return error;
-        }
-
-        // Gets the bills that are due in the month (paid or not), so we can compare them with the schedule.
-        // Returns null if they could not be loaded.
-        async function obtainMonthBills(monthStart, monthEnd)
-        {
-            const { data, error } = await supabaseClient
-                .from('bills')
-                .select('amount, due_date')
-                .eq('user_id', currentUser.userId)
-                .gte('due_date', dateToStr(monthStart))
-                .lt('due_date', dateToStr(monthEnd));
-
-            if (error) {
-                console.error('Could not load the bills for the schedule:', error);
-                return null;
-            }
-            return data || [];
-        }
-
-        // Adds up the commission logged in the month, before tax. Returns 0 if it could not be loaded.
-        async function obtainMonthCommission(monthStart, monthEnd)
-        {
-            const { data, error } = await supabaseClient
-                .from('commissions')
-                .select('amount')
-                .eq('user_id', currentUser.userId)
-                .gte('entry_date', dateToStr(monthStart))
-                .lt('entry_date', dateToStr(monthEnd));
-
-            if (error) {
-                console.error('Could not load the commission for the schedule:', error);
-                return 0;
-            }
-            return (data || []).reduce((sum, row) => sum + parseFloat(row.amount), 0);
-        }
-
-        // Called after commission is added, changed or deleted: reloads the month's commission and redraws the bills comparison.
-        async function updateScheduleCommission()
-        {
-            if (!scheduleWeekStart) return; // the schedule is not on screen yet
-            const month = getScheduleMonthRange();
-            scheduleCommission = await obtainMonthCommission(month.start, month.end);
-            renderScheduleSummary();
-        }
-
-        // ---------- ESTIMATE ----------
-
-        // Dresses a scheduled shift up as a normal shift (clock in, clock out, job wage), so the SAME
-        // overtime function that calculates the real pay can calculate the estimate.
-        function buildPayShift(shift)
-        {
-            const job = getScheduleJob(shift.job_id);
-            const clockIn = localDateWithTime(shift.shift_date, shift.start_time);
-            const clockOut = new Date(clockIn.getTime() + getRawShiftMinutes(shift) * 60000);
-
-            return {
-                id: shift.id,
-                job_id: shift.job_id,
-                clock_in: clockIn.toISOString(),
-                clock_out: clockOut.toISOString(),
-                jobs: job ? { hourly_wage: job.hourly_wage, company: job.company } : null
-            };
-        }
-
-        // "2026-10-23" + "09:30:00" -> a local Date on that day at that time
-        function localDateWithTime(dateStr, timeStr)
-        {
-            const date = parseLocalDate(dateStr);
-            date.setHours(0, timeToMinutes(timeStr), 0, 0);
-            return date;
-        }
-
-        // Calculates the estimated pay of every scheduled shift, with the 40 hour overtime rule
-        // per company per week and the unpaid breaks. Returns a Map: shift id -> pay.
-        function calculateSchedulePay(shifts)
-        {
-            const payShifts = shifts.map(buildPayShift);
-
-            // the unpaid break of each shift is given to the overtime function as a break that starts at clock in
-            const breaksByShiftId = new Map();
-            payShifts.forEach((payShift, index) => {
-                const breakMs = (shifts[index].break_minutes || 0) * 60000;
-                const breakEnd = new Date(new Date(payShift.clock_in).getTime() + breakMs).toISOString();
-                breaksByShiftId.set(payShift.id, [{ break_start: payShift.clock_in, break_end: breakEnd }]);
-            });
-
-            const payByShift = computeShiftPayWithOvertime(payShifts, breaksByShiftId);
-
-            const payById = new Map();
-            payShifts.forEach(payShift => payById.set(payShift.id, payByShift.get(payShift) || 0));
-            return payById;
-        }
-
-        // Adds up the hours and the pay of the scheduled shifts dated from fromDate up to toDate.
-        function summarizeSchedule(shifts, payById, fromDate, toDate)
-        {
-            const from = dateToStr(fromDate);
-            const to = dateToStr(toDate);
-            const inRange = shifts.filter(shift => shift.shift_date >= from && shift.shift_date < to);
-
-            return {
-                hours: inRange.reduce((sum, shift) => sum + getScheduledHours(shift), 0),
-                pay: inRange.reduce((sum, shift) => sum + (payById.get(shift.id) || 0), 0)
-            };
-        }
-
-        // The month the estimate is for: the month most of the week on screen is in (its Wednesday).
-        function getScheduleMonthRange()
-        {
-            const middle = addDays(scheduleWeekStart, 3);
-            return {
-                start: new Date(middle.getFullYear(), middle.getMonth(), 1),
-                end: new Date(middle.getFullYear(), middle.getMonth() + 1, 1)
-            };
-        }
-
-        // ---------- SMALL MESSAGES + REMEMBERED TIMES ----------
-
-        // Shows a small message at the bottom of the schedule for a few seconds, instead of a pop-up box.
-        // If an undo function is given, the message also has an Undo button.
-        function showScheduleToast(message, undoHandler)
-        {
-            const toast = document.getElementById('sched-toast');
-            if (!toast) return;
-
-            toast.innerHTML = '';
-            toast.appendChild(buildScheduleElement('span', 'sched-toast-text', message));
-
-            if (undoHandler) {
-                const undoButton = buildScheduleElement('button', 'sched-toast-undo', 'Undo');
-                undoButton.type = 'button';
-                undoButton.addEventListener('click', async () => {
-                    toast.classList.remove('show');
-                    await undoHandler();
-                });
-                toast.appendChild(undoButton);
-            }
-
-            toast.classList.add('show');
-            clearTimeout(toastTimer);
-            toastTimer = setTimeout(() => toast.classList.remove('show'), undoHandler ? 8000 : 4000);
-        }
-
-        // Remembers the job and times of the last shift that was added, so the next one starts filled in.
-        // (the browser storage can be turned off, so nothing here may crash the page)
-        function rememberScheduleDefaults(form)
-        {
-            try {
-                localStorage.setItem('scheduleDefaults', JSON.stringify({ jobId: form.jobId, start: form.start, end: form.end, breakMinutes: form.breakMinutes }));
-            } catch (err) {
-                console.warn('Could not remember the schedule times:', err);
-            }
-        }
-
-        // Fills the Add Shift form with the times of the last shift that was added.
-        function applyScheduleDefaults()
-        {
-            try {
-                const saved = JSON.parse(localStorage.getItem('scheduleDefaults') || 'null');
-                if (!saved) return;
-
-                if (saved.start) document.getElementById('sched-start').value = saved.start;
-                if (saved.end) document.getElementById('sched-end').value = saved.end;
-                document.getElementById('sched-break').value = saved.breakMinutes || 0;
-                if (saved.jobId && getScheduleJob(saved.jobId)) document.getElementById('sched-job').value = saved.jobId;
-            } catch (err) {
-                console.warn('Could not read the remembered schedule times:', err);
-            }
-        }
-
-        // ---------- LOAD + DRAW ----------
-
-        // Loads the scheduled shifts that the week on screen AND the month estimate need, then draws everything.
-        async function loadSchedule()
-        {
-            const month = getScheduleMonthRange();
-            const weekEnd = addDays(scheduleWeekStart, 7);
-
-            // from the Sunday that starts the month's first week (the earlier shifts of that week count for overtime)
-            const fromDate = new Date(Math.min(getWeekStartDate(month.start), scheduleWeekStart));
-            const toDate = new Date(Math.max(month.end, weekEnd));
-
-            const shifts = await obtainScheduledShifts(fromDate, toDate);
-            if (shifts === null) {
-                document.getElementById('sched-week-grid').textContent = 'Could not load the schedule. Run schedule-setup.sql in Supabase one time (SQL Editor), then refresh.';
-                return;
-            }
-
-            scheduledShifts = shifts;
-            scheduleBills = await obtainMonthBills(month.start, month.end);
-            scheduleCommission = await obtainMonthCommission(month.start, month.end);
-            renderSchedule();
-            refreshOutlook(); // the outlook uses the same shifts, so it follows every change
-        }
-
-        // Builds one small element with the given tag, class and text.
-        function buildScheduleElement(tagName, className, text)
-        {
-            const element = document.createElement(tagName);
-            element.className = className;
-            element.textContent = text;
-            return element;
-        }
-
-        // Builds the box of one scheduled shift: the times, the job, the paid hours and a delete button.
-        function buildScheduleChip(shift)
-        {
-            const job = getScheduleJob(shift.job_id);
-            const chip = buildScheduleElement('div', 'sched-chip', '');
-
-            chip.appendChild(buildScheduleElement('span', 'sched-chip-time', formatClock(shift.start_time) + ' – ' + formatClock(shift.end_time)));
-            chip.appendChild(buildScheduleElement('span', 'sched-chip-job', job ? jobLabel(job) : 'Deleted job'));
-            chip.appendChild(buildScheduleElement('span', 'sched-chip-hours', getScheduledHours(shift).toFixed(2) + ' hrs'));
-
-            const deleteButton = buildScheduleElement('button', 'sched-chip-delete', '✕');
-            deleteButton.type = 'button';
-            deleteButton.title = 'Delete this shift';
-            deleteButton.addEventListener('click', (e) => {
-                e.stopPropagation(); // so the click does not also open the shift for editing
-                handleDeleteScheduledShift(shift);
-            });
-            chip.appendChild(deleteButton);
-
-            // clicking the shift loads it into the form to change it
-            chip.title = 'Click to edit this shift';
-            chip.addEventListener('click', () => startEditingShift(shift));
-
-            return chip;
-        }
-
-        // Builds one day of the week: the day name, the date, and the shifts of that day.
-        function buildScheduleDay(date)
-        {
-            const dayShifts = scheduledShifts.filter(shift => shift.shift_date === dateToStr(date));
-
-            const day = buildScheduleElement('div', 'sched-day', '');
-            if (dateToStr(date) === todayStr()) day.classList.add('today');
-
-            day.appendChild(buildScheduleElement('span', 'sched-day-name', date.toLocaleDateString(undefined, { weekday: 'short' })));
-            day.appendChild(buildScheduleElement('span', 'sched-day-date', date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })));
-
-            if (dayShifts.length === 0) day.appendChild(buildScheduleElement('span', 'sched-day-off', 'Off'));
-            dayShifts.forEach(shift => day.appendChild(buildScheduleChip(shift)));
-
-            // the + button opens the form for this day
-            const addButton = buildScheduleElement('button', 'sched-day-add', '+ Add');
-            addButton.type = 'button';
-            addButton.title = 'Add a shift on this day';
-            addButton.addEventListener('click', () => startAddingShiftOn(dateToStr(date)));
-            day.appendChild(addButton);
-
-            return day;
-        }
-
-        // Draws the seven days of the week on screen.
-        function renderWeekGrid()
-        {
-            const grid = document.getElementById('sched-week-grid');
-            grid.innerHTML = '';
-
-            for (let i = 0; i < 7; i++) {
-                grid.appendChild(buildScheduleDay(addDays(scheduleWeekStart, i)));
-            }
-        }
-
-        // Writes the label between the arrows: "Oct 18 – Oct 24".
-        function renderWeekLabel()
-        {
-            const options = { month: 'short', day: 'numeric' };
-            const first = scheduleWeekStart.toLocaleDateString(undefined, options);
-            const last = addDays(scheduleWeekStart, 6).toLocaleDateString(undefined, options);
-
-            // the hours scheduled in this week are shown next to the dates
-            const weekStartStr = dateToStr(scheduleWeekStart);
-            const weekEndStr = dateToStr(addDays(scheduleWeekStart, 7));
-            const weekHours = scheduledShifts
-                .filter(shift => shift.shift_date >= weekStartStr && shift.shift_date < weekEndStr)
-                .reduce((sum, shift) => sum + getScheduledHours(shift), 0);
-
-            document.getElementById('sched-week-label').textContent = `${first} – ${last}  •  ${weekHours.toFixed(1)} hrs scheduled`;
-        }
-
-        // Fills the hours and estimated pay of the week on screen and of the month. "After tax" uses
-        // the same tax % box as the rest of the dashboard.
-        function renderScheduleSummary()
-        {
-            const payById = calculateSchedulePay(scheduledShifts);
-            const keepShare = 1 - taxRate / 100;
-            const month = getScheduleMonthRange();
-
-            const week = summarizeSchedule(scheduledShifts, payById, scheduleWeekStart, addDays(scheduleWeekStart, 7));
-            const monthTotals = summarizeSchedule(scheduledShifts, payById, month.start, month.end);
-
-            document.getElementById('sched-week-hours').textContent = week.hours.toFixed(2);
-            document.getElementById('sched-week-pay').textContent = formatMoney(week.pay);
-            document.getElementById('sched-week-net').textContent = formatMoney(week.pay * keepShare);
-
-            document.getElementById('sched-month-label').textContent = month.start.toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) + ' (all scheduled shifts)';
-            document.getElementById('sched-month-hours').textContent = monthTotals.hours.toFixed(2);
-            document.getElementById('sched-month-pay').textContent = formatMoney(monthTotals.pay);
-            document.getElementById('sched-month-net').textContent = formatMoney(monthTotals.pay * keepShare);
-
-            // the bills are paid from the money after tax, so the comparison uses the after tax number
-            // commission is real money earned this month but it is not in the scheduled shifts, so it is added here
-            renderBillsGap((monthTotals.pay + scheduleCommission) * keepShare, month, scheduleCommission * keepShare);
-        }
-
-        // How many weeks are in the month: the days of the month divided by 7 (31 days = 4.43 weeks).
-        function getWeeksInMonth(month)
-        {
-            const daysInMonth = Math.round((month.end - month.start) / 86400000);
-            return daysInMonth / 7;
-        }
-
-        // Compares the bills of the month with the expected take-home of the scheduled shifts, week by week:
-        // - the bills of the month divided by the weeks of the month = what must be earned each week
-        // - the take-home of the scheduled shifts plus the commission logged this month, divided by the weeks = what comes in each week
-        // If the schedule brings in less, it shows how much more is needed per week. If it brings in
-        // more, it shows how much money would be left over for the month after paying all the bills.
-        function renderBillsGap(expectedTakeHome, month, commissionTakeHome)
-        {
-            const monthName = month.start.toLocaleDateString(undefined, { month: 'long' });
-            const box = document.getElementById('sched-gap-box');
-
-            document.getElementById('sched-bills-label').textContent = 'Bills vs. your schedule — ' + monthName;
-
-            if (scheduleBills === null) {
-                ['sched-bills-total', 'sched-need-week', 'sched-have-week', 'sched-gap-amount'].forEach(id => {
-                    document.getElementById(id).textContent = '—';
-                });
-                document.getElementById('sched-gap-title').textContent = 'Bills not loaded';
-                document.getElementById('sched-gap-detail').textContent = 'Could not load your bills. Press F12 to see why.';
-                box.className = 'summary-box sched-gap-box';
-                return;
-            }
-
-            const weeksInMonth = getWeeksInMonth(month);
-            const billsTotal = scheduleBills.reduce((sum, bill) => sum + parseFloat(bill.amount), 0);
-            const neededPerWeek = billsTotal / weeksInMonth;
-            const scheduledPerWeek = expectedTakeHome / weeksInMonth;
-            const weeksText = weeksInMonth.toFixed(1) + ' weeks';
-
-            document.getElementById('sched-bills-total').textContent = formatMoney(billsTotal);
-            document.getElementById('sched-need-week').textContent = formatMoney(neededPerWeek);
-            document.getElementById('sched-have-week').textContent = formatMoney(scheduledPerWeek);
-
-            const startOfDetail = `${monthName} has ${weeksText}. Your ${formatMoney(billsTotal)} of bills divided by ${weeksText} means you need to earn ${formatMoney(neededPerWeek)} each week. Your scheduled shifts${commissionTakeHome > 0 ? ' plus ' + formatMoney(commissionTakeHome) + ' of commission' : ''} bring in about ${formatMoney(scheduledPerWeek)} a week after tax`;
-
-            if (scheduledPerWeek >= neededPerWeek) {
-                const leftOver = expectedTakeHome - billsTotal;
-                box.className = 'summary-box sched-gap-box gap-ok';
-                document.getElementById('sched-gap-title').textContent = 'Left over this month';
-                document.getElementById('sched-gap-amount').textContent = formatMoney(leftOver);
-                document.getElementById('sched-gap-detail').textContent =
-                    `${startOfDetail}, which covers it. If you work every scheduled shift you would have ${formatMoney(leftOver)} left over (${formatMoney(leftOver / weeksInMonth)} a week) after paying all your bills.`;
-                return;
-            }
-
-            const extraPerWeek = neededPerWeek - scheduledPerWeek;
-            box.className = 'summary-box sched-gap-box gap-short';
-            document.getElementById('sched-gap-title').textContent = 'Extra needed per week';
-            document.getElementById('sched-gap-amount').textContent = formatMoney(extraPerWeek);
-            document.getElementById('sched-gap-detail').textContent =
-                `${startOfDetail}, so you would need about ${formatMoney(extraPerWeek)} more each week on top of your pay (${formatMoney(extraPerWeek * weeksInMonth)} for the month) to pay all your bills.`;
-        }
-
-        // Draws the whole schedule section.
-        function renderSchedule()
-        {
-            renderWeekLabel();
-            renderWeekGrid();
-            renderScheduleSummary();
-        }
-
-        // Fills the job dropdown of the Add Shift form with all the user's jobs.
-        function renderScheduleJobOptions()
-        {
-            const select = document.getElementById('sched-job');
-            select.innerHTML = '';
-
-            userJobs.forEach(job => {
-                const option = document.createElement('option');
-                option.value = job.id;
-                option.textContent = jobLabel(job);
-                option.selected = userJob && String(job.id) === String(userJob.id);
-                select.appendChild(option);
-            });
-        }
-
-        // ---------- ADD A SHIFT ----------
-
-        // Checks the Add Shift form. Returns the first problem it finds, or an empty string.
-        function validateScheduleForm(form)
-        {
-            switch (true) {
-                case !form.jobId:
-                    return 'Please choose a job.';
-                case !form.date:
-                    return 'Please choose a date.';
-                case !form.start || !form.end:
-                    return 'Please enter a start and an end time.';
-                case form.start === form.end:
-                    return 'The start and the end time cannot be the same.';
-                case isNaN(form.breakMinutes) || form.breakMinutes < 0:
-                    return 'The unpaid break must be 0 or more minutes.';
-                case form.breakMinutes >= getRawShiftMinutes({ start_time: form.start, end_time: form.end }):
-                    return 'The unpaid break is longer than the shift.';
-                default:
-                    return '';
-            }
-        }
-
-        // Puts the form in "add" mode for the given day: today's remembered times, the day filled in, and the
-        // cursor on the start time.
-        function startAddingShiftOn(dateStr)
-        {
-            stopEditingShift();
-            document.getElementById('sched-tools-wrap').open = true;
-            document.getElementById('sched-date').value = dateStr;
-            document.getElementById('sched-add-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
-            document.getElementById('sched-start').focus();
-        }
-
-        // Puts the form in "edit" mode: the shift's own job, date and times are loaded, and the button says Save Changes.
-        function startEditingShift(shift)
-        {
-            editingShiftId = shift.id;
-            document.getElementById('sched-tools-wrap').open = true;
-
-            document.getElementById('sched-job').value = shift.job_id;
-            document.getElementById('sched-date').value = shift.shift_date;
-            document.getElementById('sched-start').value = shift.start_time.slice(0, 5);
-            document.getElementById('sched-end').value = shift.end_time.slice(0, 5);
-            document.getElementById('sched-break').value = shift.break_minutes || 0;
-
-            document.getElementById('sched-form-title').textContent = 'Edit shift';
-            document.getElementById('sched-submit').value = 'Save Changes';
-            document.getElementById('sched-cancel-edit').style.display = 'inline-block';
-            document.getElementById('sched-add-form').classList.add('editing');
-            document.getElementById('sched-add-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
-
-        // Puts the form back in "add" mode (used after saving, cancelling, or clicking a + button).
-        function stopEditingShift()
-        {
-            editingShiftId = null;
-            document.getElementById('sched-form-title').textContent = 'Add a shift';
-            document.getElementById('sched-submit').value = 'Add Shift';
-            document.getElementById('sched-cancel-edit').style.display = 'none';
-            document.getElementById('sched-add-form').classList.remove('editing');
-            document.getElementById('sched-form-status').textContent = '';
-        }
-
-        addListener('sched-cancel-edit', 'click', () => {
-            stopEditingShift();
-            applyScheduleDefaults();
-        });
-
-        // First it checks the form, then it saves the shift (a new one, or the changes of the one being edited),
-        // remembers the times for the next shift, and shows the week of that shift.
-        addListener('sched-add-form', 'submit', async (e) => {
-            e.preventDefault();
-
-            const statusEl = document.getElementById('sched-form-status');
-            statusEl.textContent = '';
-
-            const form = {
-                jobId: document.getElementById('sched-job').value,
-                date: document.getElementById('sched-date').value,
-                start: document.getElementById('sched-start').value,
-                end: document.getElementById('sched-end').value,
-                breakMinutes: parseInt(document.getElementById('sched-break').value || '0', 10)
-            };
-
-            const problem = validateScheduleForm(form);
-            if (problem) {
-                statusEl.textContent = problem;
-                return;
-            }
-
-            const row = {
-                job_id: form.jobId,
-                shift_date: form.date,
-                start_time: form.start,
-                end_time: form.end,
-                break_minutes: form.breakMinutes
-            };
-
-            const wasEditing = editingShiftId !== null;
-            const error = wasEditing
-                ? await updateScheduledShift(editingShiftId, row)
-                : await addScheduledShifts([{ ...row, user_id: currentUser.userId }]);
-
-            if (error) {
-                statusEl.textContent = 'Error saving shift: ' + error.message;
-                return;
-            }
-
-            rememberScheduleDefaults(form);
-            stopEditingShift();
-            showScheduleToast(wasEditing ? 'Shift updated.' : 'Shift added.');
-
-            // jump to the week of the saved shift so the user sees it right away
-            scheduleWeekStart = getWeekStartDate(parseLocalDate(form.date));
-            await loadSchedule();
-        });
-
-        // ---------- DELETE ----------
-
-        // Deletes one scheduled shift right away and shows an Undo button for a few seconds
-        // (undo puts the same shift back), so there is no "are you sure" box to click through.
-        async function handleDeleteScheduledShift(shift)
-        {
-            const error = await deleteScheduledShift(shift.id);
-            if (error) return showScheduleToast('Error deleting shift: ' + error.message);
-
-            if (editingShiftId === shift.id) stopEditingShift();
-
-            showScheduleToast('Shift deleted.', async () => {
-                const restoreError = await addScheduledShifts([{
-                    user_id: currentUser.userId,
-                    job_id: shift.job_id,
-                    shift_date: shift.shift_date,
-                    start_time: shift.start_time,
-                    end_time: shift.end_time,
-                    break_minutes: shift.break_minutes
-                }]);
-
-                if (restoreError) return showScheduleToast('Could not undo: ' + restoreError.message);
-                await loadSchedule();
-            });
-
-            await loadSchedule();
-        }
-
-        // Asks first, then deletes every scheduled shift of the week on screen.
-        addListener('sched-clear-week', 'click', async () => {
-            const weekShifts = scheduledShifts.filter(shift => shift.shift_date >= dateToStr(scheduleWeekStart) && shift.shift_date < dateToStr(addDays(scheduleWeekStart, 7)));
-            if (weekShifts.length === 0) return showScheduleToast('There are no scheduled shifts in this week.');
-
-            if (!confirm(`Delete all ${weekShifts.length} scheduled shift(s) of this week?`)) return;
-
-            const error = await deleteScheduledWeek(scheduleWeekStart);
-            if (error) return showScheduleToast('Error clearing the week: ' + error.message);
-
-            showScheduleToast('Week cleared.');
-            await loadSchedule();
-        });
-
-        // ---------- COPY THE WEEK ----------
-
-        // The same shift on the same day, job and times (used to not copy a shift twice).
-        function getShiftKey(jobId, dateStr, startTime, endTime)
-        {
-            return [jobId, dateStr, startTime.slice(0, 5), endTime.slice(0, 5)].join('|');
-        }
-
-        // Builds the rows of the copied weeks: every shift of the week on screen, moved 7, 14, 21... days later.
-        function buildCopiedRows(weekShifts, weeksCount)
-        {
-            const rows = [];
-
-            for (let week = 1; week <= weeksCount; week++) {
-                weekShifts.forEach(shift => {
-                    rows.push({
-                        user_id: currentUser.userId,
-                        job_id: shift.job_id,
-                        shift_date: dateToStr(addDays(parseLocalDate(shift.shift_date), week * 7)),
-                        start_time: shift.start_time,
-                        end_time: shift.end_time,
-                        break_minutes: shift.break_minutes
-                    });
-                });
-            }
-            return rows;
-        }
-
-        // First it checks the number of weeks, then it builds the copies and skips the ones that
-        // already exist, then it saves the rest and shows the next week.
-        async function copyWeekIntoNextWeeks(weeksCount)
-        {
-            const weekStartStr = dateToStr(scheduleWeekStart);
-            const weekEndStr = dateToStr(addDays(scheduleWeekStart, 7));
-            const weekShifts = scheduledShifts.filter(shift => shift.shift_date >= weekStartStr && shift.shift_date < weekEndStr);
-
-            switch (true) {
-                case isNaN(weeksCount) || weeksCount < 1 || weeksCount > MAX_COPY_WEEKS:
-                    return showScheduleToast(`Choose between 1 and ${MAX_COPY_WEEKS} weeks.`);
-                case weekShifts.length === 0:
-                    return showScheduleToast('This week has no scheduled shifts to copy. Add the shifts first.');
-            }
-
-            const rows = buildCopiedRows(weekShifts, weeksCount);
-
-            // look at what is already scheduled in the weeks we are about to fill
-            const existing = await obtainScheduledShifts(addDays(scheduleWeekStart, 7), addDays(scheduleWeekStart, 7 * (weeksCount + 1)));
-            if (existing === null) return showScheduleToast('Could not check the next weeks. Try again.');
-
-            const existingKeys = new Set(existing.map(s => getShiftKey(s.job_id, s.shift_date, s.start_time, s.end_time)));
-            const newRows = rows.filter(row => !existingKeys.has(getShiftKey(row.job_id, row.shift_date, row.start_time, row.end_time)));
-
-            if (newRows.length === 0) return showScheduleToast('Those weeks already have these shifts.');
-
-            const error = await addScheduledShifts(newRows);
-            if (error) return showScheduleToast('Error copying the week: ' + error.message);
-
-            showScheduleToast(`Copied ${newRows.length} shift(s) into the next ${weeksCount} week(s).`);
-            scheduleWeekStart = addDays(scheduleWeekStart, 7);
-            await loadSchedule();
-        }
-
-        addListener('sched-copy-next', 'click', () => copyWeekIntoNextWeeks(1));
-
-        addListener('sched-copy-btn', 'click', () => copyWeekIntoNextWeeks(parseInt(document.getElementById('sched-copy-weeks').value, 10)));
-
-
-        // ============================================================
-        // BUDGET OUTLOOK — the bills of this month or next month against the schedule PLUS the hours the user plans to work
-        // ============================================================
-        let outlookMonthOffset = 1;
-        let outlookData = null;
-        let outlookPlan = {};
-        let outlookUsualHours = null;
-        let outlookLoadToken = 0;
-        const OUTLOOK_PLAN_KEY = 'outlookPlan';
-        const OUTLOOK_MAX_HOURS = 100;
-
-        function getOutlookMonthRange(offset)
-        {
-            const now = new Date();
-            return {
-                start: new Date(now.getFullYear(), now.getMonth() + offset, 1),
-                end: new Date(now.getFullYear(), now.getMonth() + offset + 1, 1)
-            };
-        }
-
-        function loadOutlookPlan()
-        {
-            try {
-                const saved = JSON.parse(localStorage.getItem(OUTLOOK_PLAN_KEY));
-                outlookPlan = saved && typeof saved === 'object' ? saved : {};
-            } catch (e) {
-                outlookPlan = {};
-            }
-        }
-
-        function saveOutlookPlan()
-        {
-            try { localStorage.setItem(OUTLOOK_PLAN_KEY, JSON.stringify(outlookPlan)); } catch (e) { /* private window, just don't remember it */ }
-        }
-
-        // typed hours first, otherwise the hours the user usually works
-        function getPlannedHours(jobId)
-        {
-            const typed = outlookPlan[jobId];
-            if (typeof typed === 'number' && typed >= 0) return typed;
-            return outlookUsualHours ? (outlookUsualHours.get(String(jobId)) || 0) : 0;
-        }
-
-        async function obtainUsualWeeklyHours()
-        {
-            const usual = new Map();
-            const since = addDays(new Date(), -28);
-
-            const { data, error } = await supabaseClient
-                .from('shifts')
-                .select('id, job_id, clock_in, clock_out')
-                .eq('user_id', currentUser.userId)
-                .not('clock_out', 'is', null)
-                .gte('clock_in', since.toISOString());
-
-            if (error || !data) {
-                console.error('Could not load the recent shifts for the outlook:', error);
-                return usual;
-            }
-
-            const breaksByShiftId = await fetchBreaksByShiftId(data.map(shift => shift.id));
-
-            data.forEach(shift => {
-                const clockIn = new Date(shift.clock_in).getTime();
-                const clockOut = new Date(shift.clock_out).getTime();
-                const breakMs = (breaksByShiftId.get(shift.id) || []).reduce((sum, b) => {
-                    const start = Math.max(new Date(b.break_start).getTime(), clockIn);
-                    const end = Math.min(b.break_end ? new Date(b.break_end).getTime() : clockOut, clockOut);
-                    return sum + Math.max(0, end - start);
-                }, 0);
-                const hours = Math.max(0, clockOut - clockIn - breakMs) / 3600000;
-                usual.set(String(shift.job_id), (usual.get(String(shift.job_id)) || 0) + hours);
-            });
-
-            usual.forEach((hours, jobId) => usual.set(jobId, Math.round(hours / 4 * 2) / 2));
-            return usual;
-        }
-
-        async function refreshOutlook()
-        {
-            if (!document.getElementById('outlook-gap-box')) return;
-
-            const token = ++outlookLoadToken;
-            const month = getOutlookMonthRange(outlookMonthOffset);
-
-            try {
-                const todayStart = parseLocalDate(todayStr());
-                const [shifts, bills, commission, earned, usual] = await Promise.all([
-                    obtainScheduledShifts(getWeekStartDate(month.start), month.end),
-                    obtainMonthBills(month.start, month.end),
-                    outlookMonthOffset === 0 ? obtainMonthCommission(month.start, month.end) : Promise.resolve(0),
-                    outlookMonthOffset === 0 ? computeShiftsPay(month.start, todayStart) : Promise.resolve(0),
-                    outlookUsualHours ? Promise.resolve(outlookUsualHours) : obtainUsualWeeklyHours()
-                ]);
-
-                if (token !== outlookLoadToken) return;
-
-                outlookUsualHours = usual;
-                outlookData = { month, shifts: shifts || [], bills, commission, earned, shiftsLoaded: shifts !== null };
-                buildOutlookPlanRows();
-                renderOutlookResults();
-            } catch (err) {
-                console.error('Could not build the budget outlook:', err);
-                document.getElementById('outlook-gap-detail').textContent = 'Could not load the outlook. Press F12 to see why.';
-            }
-        }
-
-        // planned hours fill weeks with nothing scheduled for that job, skipping weeks already over
-        function calculatePlannedPay(data)
-        {
-            const todayText = todayStr();
-            let hours = 0;
-            let pay = 0;
-            let weeksUsed = 0;
-
-            for (let weekStart = getWeekStartDate(data.month.start); weekStart < data.month.end; weekStart = addDays(weekStart, 7)) {
-                const weekStartText = dateToStr(weekStart);
-                const weekEndText = dateToStr(addDays(weekStart, 7));
-                if (weekEndText <= todayText) continue;
-
-                let daysInMonth = 0;
-                for (let i = 0; i < 7; i++) {
-                    const day = addDays(weekStart, i);
-                    if (day >= data.month.start && day < data.month.end) daysInMonth++;
-                }
-                const share = daysInMonth / 7;
-
-                let weekUsed = false;
-                userJobs.forEach(job => {
-                    const weeklyHours = getPlannedHours(job.id);
-                    const wage = parseFloat(job.hourly_wage);
-                    if (!(weeklyHours > 0) || !(wage > 0)) return;
-
-                    const alreadyScheduled = data.shifts.some(shift =>
-                        String(shift.job_id) === String(job.id) && shift.shift_date >= weekStartText && shift.shift_date < weekEndText);
-                    if (alreadyScheduled) return;
-
-                    const weekPay = wage * Math.min(weeklyHours, 40) + wage * 1.5 * Math.max(0, weeklyHours - 40);
-                    hours += weeklyHours * share;
-                    pay += weekPay * share;
-                    weekUsed = true;
-                });
-                if (weekUsed) weeksUsed++;
-            }
-
-            return { hours, pay, weeksUsed };
-        }
-
-        function buildOutlookPlanRows()
-        {
-            const holder = document.getElementById('outlook-plan');
-            holder.replaceChildren();
-
-            if (userJobs.length === 0) {
-                holder.appendChild(buildScheduleElement('p', 'hint', 'Add a job in My Jobs first.'));
-                return;
-            }
-
-            userJobs.forEach(job => {
-                const row = buildScheduleElement('div', 'outlook-plan-row', '');
-
-                const name = buildScheduleElement('div', 'outlook-plan-name', '');
-                name.appendChild(buildScheduleElement('span', 'outlook-plan-job', jobLabel(job)));
-                const usual = outlookUsualHours ? (outlookUsualHours.get(String(job.id)) || 0) : 0;
-                name.appendChild(buildScheduleElement('span', 'outlook-plan-sub', formatMoney(parseFloat(job.hourly_wage) || 0) + '/hr  •  you usually work ' + usual + ' hrs a week'));
-                row.appendChild(name);
-
-                const input = document.createElement('input');
-                input.type = 'number';
-                input.id = 'outlook-hours-' + job.id;
-                input.name = 'outlook-hours-' + job.id;
-                input.min = '0';
-                input.max = String(OUTLOOK_MAX_HOURS);
-                input.step = '0.5';
-                input.value = String(getPlannedHours(job.id));
-                input.setAttribute('aria-label', 'Planned hours per week for ' + jobLabel(job));
-
-                const setHours = (value) => {
-                    let hours = parseFloat(value);
-                    if (isNaN(hours) || hours < 0) hours = 0;
-                    if (hours > OUTLOOK_MAX_HOURS) hours = OUTLOOK_MAX_HOURS;
-                    outlookPlan[job.id] = hours;
-                    saveOutlookPlan();
-                    renderOutlookResults();
-                };
-
-                input.addEventListener('input', () => setHours(input.value));
-
-                const makeStepButton = (text, change, label) => {
-                    const button = buildScheduleElement('button', 'outlook-step', text);
-                    button.type = 'button';
-                    button.setAttribute('aria-label', label + ' for ' + jobLabel(job));
-                    button.addEventListener('click', () => {
-                        const next = Math.max(0, Math.min(OUTLOOK_MAX_HOURS, (parseFloat(input.value) || 0) + change));
-                        input.value = String(next);
-                        setHours(next);
-                    });
-                    return button;
-                };
-
-                const controls = buildScheduleElement('div', 'outlook-plan-controls', '');
-                controls.appendChild(makeStepButton('−', -1, 'One hour less'));
-                controls.appendChild(input);
-                controls.appendChild(buildScheduleElement('span', 'outlook-plan-unit', 'hrs / week'));
-                controls.appendChild(makeStepButton('+', 1, 'One hour more'));
-                row.appendChild(controls);
-
-                holder.appendChild(row);
-            });
-        }
-
-        function renderOutlookResults()
-        {
-            if (!outlookData) return;
-
-            const { month, shifts, bills, commission, earned } = outlookData;
-            const isThisMonth = outlookMonthOffset === 0;
-            const monthName = month.start.toLocaleDateString(undefined, { month: 'long' });
-            const box = document.getElementById('outlook-gap-box');
-            const detail = document.getElementById('outlook-gap-detail');
-            const advice = document.getElementById('outlook-advice');
-            const keepShare = 1 - taxRate / 100;
-
-            document.getElementById('outlook-month-label').textContent = month.start.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
-            advice.textContent = '';
-
-            if (bills === null || !outlookData.shiftsLoaded) {
-                box.className = 'summary-box sched-gap-box';
-                document.getElementById('outlook-gap-title').textContent = 'Not loaded';
-                document.getElementById('outlook-gap-amount').textContent = '—';
-                ['outlook-bills', 'outlook-scheduled', 'outlook-planned', 'outlook-takehome'].forEach(id => { document.getElementById(id).textContent = '—'; });
-                detail.textContent = 'Could not load your bills or schedule. Press F12 to see why.';
-                return;
-            }
-
-            const payById = calculateSchedulePay(shifts);
-            const scheduledFrom = isThisMonth ? new Date(Math.max(month.start, parseLocalDate(todayStr()))) : month.start;
-            const scheduled = summarizeSchedule(shifts, payById, scheduledFrom, month.end);
-            const planned = calculatePlannedPay(outlookData);
-            const billsTotal = bills.reduce((sum, bill) => sum + parseFloat(bill.amount), 0);
-            const weeksInMonth = getWeeksInMonth(month);
-
-            const scheduledNet = scheduled.pay * keepShare;
-            const plannedNet = planned.pay * keepShare;
-            const commissionNet = commission * keepShare;
-            const earnedNet = earned * keepShare;
-            const takeHome = earnedNet + scheduledNet + plannedNet + commissionNet;
-            const leftOver = takeHome - billsTotal;
-
-            document.getElementById('outlook-earned-box').hidden = !isThisMonth;
-            document.getElementById('outlook-earned').textContent = formatMoney(earnedNet);
-            document.getElementById('outlook-bills').textContent = formatMoney(billsTotal);
-            document.getElementById('outlook-bills-sub').textContent = bills.length + (bills.length === 1 ? ' bill' : ' bills');
-            document.getElementById('outlook-scheduled').textContent = formatMoney(scheduledNet);
-            document.getElementById('outlook-scheduled-sub').textContent = scheduled.hours.toFixed(1) + (isThisMonth ? ' hrs still scheduled' : ' hrs scheduled');
-            document.getElementById('outlook-planned').textContent = formatMoney(plannedNet);
-            document.getElementById('outlook-planned-sub').textContent = planned.hours.toFixed(1) + ' planned hrs in ' + planned.weeksUsed + (planned.weeksUsed === 1 ? ' week' : ' weeks');
-            document.getElementById('outlook-takehome').textContent = formatMoney(takeHome);
-            document.getElementById('outlook-takehome-sub').textContent = commission > 0 ? 'after tax, with commission' : 'after tax';
-
-            const sources = `${isThisMonth ? 'You have already earned ' + formatMoney(earnedNet) + ', your scheduled shifts still to come bring in ' : 'Your scheduled shifts bring in '}${formatMoney(scheduledNet)}, your planned hours ${formatMoney(plannedNet)}${commission > 0 ? ' and your commission ' + formatMoney(commissionNet) : ''}, after the ${taxRate}% tax.`;
-
-            if (bills.length === 0) {
-                box.className = 'summary-box sched-gap-box';
-                document.getElementById('outlook-gap-title').textContent = 'No bills added yet';
-                document.getElementById('outlook-gap-amount').textContent = formatMoney(takeHome);
-                detail.textContent = `There are no bills saved for ${monthName} yet, so this is the expected take-home only. Add them on the Budget page to see what is left over. ${sources}`;
-                return;
-            }
-
-            const adviceJob = userJob || userJobs.slice().sort((a, b) => parseFloat(b.hourly_wage) - parseFloat(a.hourly_wage))[0];
-            const adviceWage = adviceJob ? parseFloat(adviceJob.hourly_wage) * keepShare : 0;
-            const monthHoursPerWeek = (scheduled.hours + planned.hours) / weeksInMonth;
-            const weeksLeft = isThisMonth ? Math.max(1 / 7, (month.end - new Date(Math.max(month.start, parseLocalDate(todayStr())))) / 604800000) : weeksInMonth;
-
-            if (leftOver >= 0) {
-                box.className = 'summary-box sched-gap-box gap-ok';
-                document.getElementById('outlook-gap-title').textContent = 'Left over in ' + monthName;
-                document.getElementById('outlook-gap-amount').textContent = formatMoney(leftOver);
-                detail.textContent = `Your ${formatMoney(billsTotal)} of bills are covered with ${formatMoney(leftOver)} to spare${weeksLeft >= 1 ? ' (' + formatMoney(leftOver / weeksLeft) + ' a week)' : ''}. ${sources}`;
-
-                if (adviceWage > 0 && leftOver > 0 && monthHoursPerWeek > 0 && weeksLeft >= 1) {
-                    const spareHours = Math.floor(Math.min(monthHoursPerWeek, leftOver / weeksLeft / adviceWage) * 2) / 2;
-                    if (spareHours >= 0.5) advice.textContent = `You could work about ${spareHours} fewer hours a week at ${jobLabel(adviceJob)} and still cover all your bills.`;
-                }
-                return;
-            }
-
-            const shortBy = -leftOver;
-            box.className = 'summary-box sched-gap-box gap-short';
-            document.getElementById('outlook-gap-title').textContent = 'Short in ' + monthName;
-            document.getElementById('outlook-gap-amount').textContent = formatMoney(shortBy);
-            detail.textContent = `Your ${formatMoney(billsTotal)} of bills are ${formatMoney(shortBy)} more than the ${formatMoney(takeHome)} you would take home ${weeksLeft >= 1 ? '(' + formatMoney(shortBy / weeksLeft) + ' a week short)' : ''}. ${sources}`;
-
-            if (adviceWage > 0 && weeksLeft >= 1) {
-                const extraHours = Math.ceil(shortBy / weeksLeft / adviceWage * 2) / 2;
-                advice.textContent = `Adding about ${extraHours} hours a week at ${jobLabel(adviceJob)} (${formatMoney(parseFloat(adviceJob.hourly_wage))}/hr) would cover the gap.`;
-            }
-        }
-
-        // ---------- MONTH TABS AND RESET ----------
-
-        function selectOutlookMonth(offset)
-        {
-            outlookMonthOffset = offset;
-            document.getElementById('outlook-this').classList.toggle('active', offset === 0);
-            document.getElementById('outlook-next').classList.toggle('active', offset === 1);
-            document.getElementById('outlook-this').setAttribute('aria-selected', String(offset === 0));
-            document.getElementById('outlook-next').setAttribute('aria-selected', String(offset === 1));
-            refreshOutlook();
-        }
-
-        addListener('outlook-this', 'click', () => selectOutlookMonth(0));
-        addListener('outlook-next', 'click', () => selectOutlookMonth(1));
-
-        addListener('outlook-reset', 'click', () => {
-            outlookPlan = {};
-            saveOutlookPlan();
-            buildOutlookPlanRows();
-            renderOutlookResults();
-        });
-
-        loadOutlookPlan();
-
-        // ---------- WEEK ARROWS ----------
-
-        addListener('sched-prev', 'click', async () => {
-            scheduleWeekStart = addDays(scheduleWeekStart, -7);
-            await loadSchedule();
-        });
-
-        addListener('sched-next', 'click', async () => {
-            scheduleWeekStart = addDays(scheduleWeekStart, 7);
-            await loadSchedule();
-        });
-
-        addListener('sched-today', 'click', async () => {
-            scheduleWeekStart = getWeekStartDate(new Date());
-            await loadSchedule();
-        });
-
-        // Starts the schedule: this week on screen, today in the date box, the user's jobs in the dropdown.
-        async function initSchedule()
-        {
-            if (!document.getElementById('sched-week-grid')) return; // the page does not have the schedule section
-
-            scheduleWeekStart = getWeekStartDate(new Date());
-            document.getElementById('sched-date').value = todayStr();
-            renderScheduleJobOptions();
-            applyScheduleDefaults();
-            await loadSchedule();
-        }
-
         // initWorkTracker depends on selectedJobId being set by init() first,
         // so it must run after init() fully finishes, not in parallel with it.
         (async () => {
@@ -2912,7 +1788,7 @@ function addListener(id, eventName, handler)
                 await init();
                 if (currentUser && userJob) {
                     await initWorkTracker();
-                    await initSchedule();
+                    await refreshHeroBudget();
                 }
             } catch (err) {
                 console.error('Dashboard failed to load:', err);
@@ -3123,29 +1999,6 @@ document.querySelectorAll('.pay-box').forEach((box, index) => {
 
 document.getElementById('view-date').addEventListener('change', renderHero);
 document.getElementById('view-date-btn').addEventListener('click', renderHero);
-
-// ---------- THE THREE SMALL BOXES UNDER THE TOP CARD ----------
-// they copy what the schedule section already worked out, so the answer is visible without scrolling
-
-function copyText(sourceId, targetId)
-{
-    watchElement(document.getElementById(sourceId), () => {
-        document.getElementById(targetId).textContent = document.getElementById(sourceId).textContent;
-    });
-}
-
-copyText('sched-bills-total', 'hero-bills');
-copyText('sched-week-net', 'hero-sched');
-copyText('sched-gap-amount', 'hero-gap');
-copyText('sched-gap-title', 'hero-gap-label');
-
-// the "left over / extra needed" box turns green or red together with the schedule one
-watchElement(document.getElementById('sched-gap-box'), () => {
-    const box = document.getElementById('sched-gap-box');
-    const chip = document.getElementById('hero-gap-chip');
-    chip.classList.toggle('gap-ok', box.classList.contains('gap-ok'));
-    chip.classList.toggle('gap-short', box.classList.contains('gap-short'));
-});
 
 // ---------- QUICK COMMISSION AMOUNTS ----------
 // a quick button fills in the amount, then the Add button wiggles so you know it is the next tap
