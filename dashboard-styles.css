@@ -2028,11 +2028,8 @@ body.dark .sched-tools-wrap { border-top-color: #263449; }
         grid-template-areas:
             "hero     hero     hero"
             "clock    earnings totals"
-            "comm     outlook  outlook"
-            "chart    outlook  outlook"
-            "schedule schedule schedule"
-            "daily    month    year"
-            "goal     goal     goal";
+            "comm     chart    chart"
+            "daily    month    year";
     }
     .commission-section, .income-monthly-graph { align-self: start; }
     .pay-section .pay-box { padding: 10px; }
