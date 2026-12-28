@@ -2351,6 +2351,7 @@ function addListener(id, eventName, handler)
         function startAddingShiftOn(dateStr)
         {
             stopEditingShift();
+            document.getElementById('sched-tools-wrap').open = true;
             document.getElementById('sched-date').value = dateStr;
             document.getElementById('sched-add-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
             document.getElementById('sched-start').focus();
@@ -2360,6 +2361,7 @@ function addListener(id, eventName, handler)
         function startEditingShift(shift)
         {
             editingShiftId = shift.id;
+            document.getElementById('sched-tools-wrap').open = true;
 
             document.getElementById('sched-job').value = shift.job_id;
             document.getElementById('sched-date').value = shift.shift_date;
