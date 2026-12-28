@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Dashboard</title>
     <link rel="stylesheet" href="nav-styles.css">
-    <link rel="stylesheet" href="dashboard-styles.css?v=3">
+    <link rel="stylesheet" href="dashboard-styles.css?v=5">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
     <link rel="stylesheet" href="assistant.css?v=1">
@@ -22,6 +22,7 @@
         <div class="nav-links">
             <a href="dashboard.html" class="nav-link active">Dashboard</a>
             <a href="budget.html" class="nav-link">Budget</a>
+            <a href="schedule.html" class="nav-link">Schedule</a>
             <a href="shifts.html" class="nav-link">Shifts</a>
             <a href="userinfo.html" class="nav-link">My Jobs</a>
             <a href="myprofile.html" class="nav-link">Profile</a>
@@ -55,10 +56,7 @@
         <div class="jump-links">
             <a href="#sec-today">Today</a>
             <a href="#sec-money">Money</a>
-            <a href="#sec-outlook">Outlook</a>
-            <a href="#sec-schedule">Schedule</a>
             <a href="#sec-history">History</a>
-            <a href="#sec-goal">Goal</a>
         </div>
         <div class="jump-actions">
         <button id="theme-toggle" type="button" class="theme-toggle" title="Switch between dark and light">☀️</button>
@@ -169,7 +167,9 @@
                 <input type="number" id="tax-rate" value="5" min="0" max="100" step="0.1">
                 <span>%</span>
             </div>
-            <p class="hint">Used when the "Showing after tax" button at the top is on. 5% is the Massachusetts state tax only, raise it to estimate federal tax and FICA too.</p>
+            <details class="hint-details"><summary>What is this tax rate?</summary>
+                <p class="hint">Used when the "Showing after tax" button at the top is on. 5% is the Massachusetts state tax only, raise it to estimate federal tax and FICA too.</p>
+            </details>
         </section>
 
         <section class="income-monthly-graph">
@@ -178,126 +178,8 @@
             <p class="disclaimer">Wage earnings and commission are shown separately so you can compare month to month.</p>
         </section>
 
-        <section class="outlook-section" id="sec-outlook">
-            <h2>Budget Outlook <span class="outlook-month" id="outlook-month-label"></span></h2>
-            <p class="section-subtext">See if your bills are covered next month, and try different weekly hours.</p>
-
-            <div class="outlook-tabs" role="tablist" aria-label="Month to look at">
-                <button type="button" id="outlook-this" class="outlook-tab" role="tab" aria-selected="false">This month</button>
-                <button type="button" id="outlook-next" class="outlook-tab active" role="tab" aria-selected="true">Next month</button>
-            </div>
-
-            <div class="summary-box sched-gap-box" id="outlook-gap-box">
-                <span class="label" id="outlook-gap-title">Loading...</span>
-                <span class="value" id="outlook-gap-amount">—</span>
-            </div>
-            <p class="sched-gap-detail" id="outlook-gap-detail"></p>
-            <p class="outlook-advice" id="outlook-advice"></p>
-
-            <div class="summary-grid-4 outlook-boxes">
-                <div class="summary-box" id="outlook-earned-box" hidden><span class="label">Already earned</span><span class="value" id="outlook-earned">$0.00</span><span class="sub">finished shifts this month</span></div>
-                <div class="summary-box"><span class="label">Bills due</span><span class="value" id="outlook-bills">$0.00</span><span class="sub" id="outlook-bills-sub"></span></div>
-                <div class="summary-box"><span class="label">Scheduled shifts</span><span class="value" id="outlook-scheduled">$0.00</span><span class="sub" id="outlook-scheduled-sub"></span></div>
-                <div class="summary-box"><span class="label">Planned hours</span><span class="value" id="outlook-planned">$0.00</span><span class="sub" id="outlook-planned-sub"></span></div>
-                <div class="summary-box"><span class="label">Expected take-home</span><span class="value" id="outlook-takehome">$0.00</span><span class="sub" id="outlook-takehome-sub"></span></div>
-            </div>
-
-            <h3>Try different hours</h3>
-            <p class="hint">Change the hours per week and the numbers above update right away. The planned hours only fill the weeks that have nothing scheduled for that job yet. Shifts you add to the schedule below always count first.</p>
-            <div id="outlook-plan" class="outlook-plan"></div>
-            <button type="button" id="outlook-reset" class="outlook-reset">Use my usual hours</button>
-        </section>
-
-        <section class="schedule-section" id="sec-schedule">
-            <h2>Weekly Schedule <button id="sched-clear-week" type="button" class="sched-clear">Clear Week</button></h2>
-
-            <div class="sched-nav">
-                <button id="sched-prev" type="button" class="sched-nav-btn">‹</button>
-                <span id="sched-week-label" class="sched-week-label"></span>
-                <button id="sched-next" type="button" class="sched-nav-btn">›</button>
-                <button id="sched-today" type="button" class="sched-nav-btn">This week</button>
-            </div>
-
-            <div id="sched-week-grid" class="sched-week-grid">Loading...</div>
-
-            <div class="sched-bills">
-                <h3 id="sched-bills-label">Bills vs. your schedule</h3>
-                <div class="summary-grid-4">
-                    <div class="summary-box"><span class="label">Bills Due This Month</span><span class="value" id="sched-bills-total">$0.00</span></div>
-                    <div class="summary-box"><span class="label">Need To Earn Per Week</span><span class="value" id="sched-need-week">$0.00</span></div>
-                    <div class="summary-box"><span class="label">Scheduled Per Week</span><span class="value" id="sched-have-week">$0.00</span></div>
-                    <div class="summary-box sched-gap-box" id="sched-gap-box"><span class="label" id="sched-gap-title">Left over this month</span><span class="value" id="sched-gap-amount">$0.00</span></div>
-                </div>
-                <p class="sched-gap-detail" id="sched-gap-detail"></p>
-                <p class="hint">Need to earn per week = the bills due this month divided by the weeks in the month (days of the month / 7). Scheduled per week = the estimated pay of all the shifts scheduled this month, after the tax % above, divided by the same weeks. Commission logged this month is added on top of the scheduled shifts (after the same tax %). Bills count whether they are paid or not.</p>
-            </div>
-
-            <div class="sched-estimate">
-                <h3>This week</h3>
-                <div class="summary-grid-3">
-                    <div class="summary-box"><span class="label">Scheduled Hours</span><span class="value" id="sched-week-hours">0.00</span></div>
-                    <div class="summary-box"><span class="label">Estimated Pay</span><span class="value" id="sched-week-pay">$0.00</span></div>
-                    <div class="summary-box"><span class="label">After Tax</span><span class="value" id="sched-week-net">$0.00</span></div>
-                </div>
-
-                <h3 id="sched-month-label">This month</h3>
-                <div class="summary-grid-3">
-                    <div class="summary-box"><span class="label">Scheduled Hours</span><span class="value" id="sched-month-hours">0.00</span></div>
-                    <div class="summary-box"><span class="label">Estimated Pay</span><span class="value" id="sched-month-pay">$0.00</span></div>
-                    <div class="summary-box"><span class="label">After Tax</span><span class="value" id="sched-month-net">$0.00</span></div>
-                </div>
-                <p class="hint">Estimates use your current hourly wage, take out the unpaid break, and pay time and a half after 40 hours a week at the same company. Commission is not included.</p>
-            </div>
-
-            <div class="sched-tools">
-                <form id="sched-add-form" class="sched-form">
-                    <h3 id="sched-form-title">Add a shift</h3>
-                    <label for="sched-job">Job:</label>
-                    <select id="sched-job"></select>
-
-                    <label for="sched-date">Date:</label>
-                    <input type="date" id="sched-date" required>
-
-                    <div class="sched-time-row">
-                        <div>
-                            <label for="sched-start">Start:</label>
-                            <input type="time" id="sched-start" required>
-                        </div>
-                        <div>
-                            <label for="sched-end">End:</label>
-                            <input type="time" id="sched-end" required>
-                        </div>
-                        <div>
-                            <label for="sched-break">Unpaid break (min):</label>
-                            <input type="number" id="sched-break" min="0" max="600" step="5" value="0">
-                        </div>
-                    </div>
-
-                    <p id="sched-form-status" class="form-status"></p>
-                    <div class="sched-form-buttons">
-                        <input type="submit" id="sched-submit" value="Add Shift">
-                        <button type="button" id="sched-cancel-edit" class="sched-cancel-edit" style="display:none;">Cancel</button>
-                    </div>
-                </form>
-
-                <div class="sched-copy">
-                    <h3>Same shifts every week?</h3>
-                    <p class="hint">Copies every shift of the week on screen into the next weeks. Shifts that are already there are skipped.</p>
-                    <button id="sched-copy-next" type="button" class="sched-copy-one">Copy to next week</button>
-                    <label for="sched-copy-weeks">Or copy into the next</label>
-                    <div class="sched-copy-row">
-                        <input type="number" id="sched-copy-weeks" min="1" max="12" value="4">
-                        <span>week(s)</span>
-                        <button id="sched-copy-btn" type="button">Copy</button>
-                    </div>
-                </div>
-            </div>
-
-            <div id="sched-toast" class="sched-toast" role="status" aria-live="polite"></div>
-        </section>
-
         <section class="daily-summary-section" id="sec-history">
-            <details open data-key="daily">
+            <details data-key="daily">
                 <summary><h2>Daily Summary</h2></summary>
                 <p class="section-subtext">For the date in "Viewing" at the top.</p>
                 <div class="summary-grid-3">
@@ -318,7 +200,7 @@
         </section>
 
         <section class="month-compare-section">
-            <details open data-key="month">
+            <details data-key="month">
                 <summary><h2>This Month vs Last Month</h2></summary>
                 <div class="compare-grid">
                     <div class="compare-col">
@@ -334,7 +216,7 @@
         </section>
 
         <section class="year-totals-section">
-            <details open data-key="year">
+            <details data-key="year">
                 <summary><h2>Year Totals</h2></summary>
                 <div class="summary-grid-3">
                     <div class="summary-box">
@@ -353,42 +235,11 @@
             </details>
         </section>
 
-        <section class="save-goal-section" id="sec-goal">
-            <details data-key="goal">
-                <summary><h2>Save Goal Planner</h2></summary>
-                <label for="goal-amount">Savings goal after bills ($):</label>
-                <input type="number" id="goal-amount" step="0.01" min="0" placeholder="0.00">
-
-                <h3>Bills for This Month</h3>
-                <div id="goal-bills-list">No bills found for this month.</div>
-
-                <div class="summary-grid-3" style="margin-top:14px;">
-                    <div class="summary-box"><span class="label">Total Monthly Bills</span><span class="value" id="goal-total-bills">$0.00</span></div>
-                    <div class="summary-box"><span class="label">Bills Paid</span><span class="value" id="goal-bills-paid">$0.00</span></div>
-                    <div class="summary-box"><span class="label">Bills Left</span><span class="value" id="goal-bills-left">$0.00</span></div>
-                </div>
-
-                <div class="progress-bar-track" style="margin-top:14px;">
-                    <div class="progress-bar-fill" id="goal-progress-fill"></div>
-                </div>
-                <p class="hint" id="goal-progress-label">Goal Progress: 0%</p>
-
-                <div class="summary-grid-3" style="margin-top:14px;">
-                    <div class="summary-box"><span class="label">Income This Month</span><span class="value" id="goal-income-month">$0.00</span></div>
-                    <div class="summary-box"><span class="label">Needed To Hit Goal</span><span class="value" id="goal-needed">$0.00</span></div>
-                    <div class="summary-box"><span class="label">Hours Needed</span><span class="value" id="goal-hours-needed">0.00</span></div>
-                </div>
-                <div class="summary-grid-3" style="margin-top:14px;">
-                    <div class="summary-box"><span class="label">Repairs Needed ($5 each)</span><span class="value" id="goal-repairs-needed">0</span></div>
-                    <div class="summary-box"><span class="label">Signups Needed ($35 each)</span><span class="value" id="goal-signups-needed">0</span></div>
-                </div>
-            </details>
-        </section>
-
     </main>
 
-    <script src="shared.js?v=3"></script>
-    <script src="dashboard.js?v=35"></script>
+    <script src="shared.js?v=4"></script>
+    <script src="schedule-core.js?v=1"></script>
+    <script src="dashboard.js?v=37"></script>
     <script src="assistant.js?v=2"></script>
 </body>
 </html>
