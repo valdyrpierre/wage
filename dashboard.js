@@ -15,6 +15,11 @@ function showPageError(message)
 window.addEventListener('error', (e) => showPageError(e.message));
 window.addEventListener('unhandledrejection', (e) => showPageError(e.reason && e.reason.message ? e.reason.message : String(e.reason)));
 
+// every page of the dashboard needs shared.js (money format, overtime). say so clearly if it did not load
+if (typeof formatMoney === 'undefined') {
+    throw new Error('shared.js did not load. Check that shared.js is uploaded in the same folder as dashboard.html');
+}
+
 // adds a listener only if the element is on the page, so one missing element
 // can't stop the whole script from loading
 function addListener(id, eventName, handler)
