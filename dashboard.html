@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Dashboard</title>
     <link rel="stylesheet" href="nav-styles.css">
-    <link rel="stylesheet" href="dashboard-styles.css?v=9">
+    <link rel="stylesheet" href="dashboard-styles.css?v=3">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
     <link rel="stylesheet" href="assistant.css?v=1">
@@ -55,6 +55,7 @@
         <div class="jump-links">
             <a href="#sec-today">Today</a>
             <a href="#sec-money">Money</a>
+            <a href="#sec-outlook">Outlook</a>
             <a href="#sec-schedule">Schedule</a>
             <a href="#sec-history">History</a>
             <a href="#sec-goal">Goal</a>
@@ -175,6 +176,36 @@
             <h2>Monthly Income</h2>
             <canvas id="monthly-chart" height="220"></canvas>
             <p class="disclaimer">Wage earnings and commission are shown separately so you can compare month to month.</p>
+        </section>
+
+        <section class="outlook-section" id="sec-outlook">
+            <h2>Budget Outlook <span class="outlook-month" id="outlook-month-label"></span></h2>
+            <p class="section-subtext">See if your bills are covered next month, and try different weekly hours.</p>
+
+            <div class="outlook-tabs" role="tablist" aria-label="Month to look at">
+                <button type="button" id="outlook-this" class="outlook-tab" role="tab" aria-selected="false">This month</button>
+                <button type="button" id="outlook-next" class="outlook-tab active" role="tab" aria-selected="true">Next month</button>
+            </div>
+
+            <div class="summary-box sched-gap-box" id="outlook-gap-box">
+                <span class="label" id="outlook-gap-title">Loading...</span>
+                <span class="value" id="outlook-gap-amount">—</span>
+            </div>
+            <p class="sched-gap-detail" id="outlook-gap-detail"></p>
+            <p class="outlook-advice" id="outlook-advice"></p>
+
+            <div class="summary-grid-4 outlook-boxes">
+                <div class="summary-box" id="outlook-earned-box" hidden><span class="label">Already earned</span><span class="value" id="outlook-earned">$0.00</span><span class="sub">finished shifts this month</span></div>
+                <div class="summary-box"><span class="label">Bills due</span><span class="value" id="outlook-bills">$0.00</span><span class="sub" id="outlook-bills-sub"></span></div>
+                <div class="summary-box"><span class="label">Scheduled shifts</span><span class="value" id="outlook-scheduled">$0.00</span><span class="sub" id="outlook-scheduled-sub"></span></div>
+                <div class="summary-box"><span class="label">Planned hours</span><span class="value" id="outlook-planned">$0.00</span><span class="sub" id="outlook-planned-sub"></span></div>
+                <div class="summary-box"><span class="label">Expected take-home</span><span class="value" id="outlook-takehome">$0.00</span><span class="sub" id="outlook-takehome-sub"></span></div>
+            </div>
+
+            <h3>Try different hours</h3>
+            <p class="hint">Change the hours per week and the numbers above update right away. The planned hours only fill the weeks that have nothing scheduled for that job yet. Shifts you add to the schedule below always count first.</p>
+            <div id="outlook-plan" class="outlook-plan"></div>
+            <button type="button" id="outlook-reset" class="outlook-reset">Use my usual hours</button>
         </section>
 
         <section class="schedule-section" id="sec-schedule">
@@ -357,7 +388,7 @@
     </main>
 
     <script src="shared.js?v=3"></script>
-    <script src="dashboard.js?v=32"></script>
+    <script src="dashboard.js?v=35"></script>
     <script src="assistant.js?v=2"></script>
 </body>
 </html>
