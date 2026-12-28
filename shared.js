@@ -1,7 +1,4 @@
 
-// Makes text safe to place inside an HTML template string. Anything a user can type
-// (company names, job titles) goes through this first, so "<img onerror=...>" shows up
-// as plain text instead of running as code.
 function escapeHtml(value) {
     return String(value ?? '')
         .replace(/&/g, '&amp;')
@@ -15,14 +12,7 @@ function escapeHtml(value) {
 function formatMoney(n) {
     // thousands commas ($4,975.93) so big money reads like a finance app
     return '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
-
-// ============================================================
-// OVERTIME + LUNCH BREAK CALCULATION
-// ============================================================
-// If you ever change the overtime rate, the weekly threshold, or how lunch
-// breaks factor into pay, this is now the ONLY place that needs updating —
-// every page that includes shared.js picks up the change automatically.
+}.
 
 const OVERTIME_WEEKLY_THRESHOLD = 40; // hours per week before overtime kicks in
 const OVERTIME_MULTIPLIER = 1.5;      // "time and a half" pay rate for overtime hours
@@ -146,13 +136,10 @@ async function fetchBreaksByShiftId(shiftIds) {
 // ============================================================
 // AUTO-LOGOUT AFTER INACTIVITY
 // ============================================================
-// Protects a shared or stolen device: if nobody touches the page for 30 minutes, the user is signed out.
-// A warning banner appears 2 minutes before. Activity in ANY open tab keeps all tabs signed in,
-// because the last-activity time is kept in localStorage. Real clock time is checked (not a long
-// timer), so a laptop that slept for an hour signs out the moment it wakes up.
+// Signs the user out after 30 idle minutes, with a warning 2 minutes before. Activity in any tab counts.
 (function () {
     const IDLE_LIMIT_MS = 30 * 60 * 1000;
-    const WARNING_MS = 2 * 60 * 1000; // warn this long before the limit
+    const WARNING_MS = 2 * 60 * 1000;
     const STORAGE_KEY = 'lastActivity';
     let banner = null;
     let signingOut = false;
@@ -162,7 +149,7 @@ async function fetchBreaksByShiftId(shiftIds) {
         return typeof supabaseClient !== 'undefined' ? supabaseClient : null;
     }
 
-    let memoryLastActivity = 0; // this tab's own record, used when localStorage is blocked
+    let memoryLastActivity = 0;
     function storedActivity() {
         try { return Number(localStorage.getItem(STORAGE_KEY)) || 0; }
         catch (e) { return 0; }
@@ -221,10 +208,8 @@ async function fetchBreaksByShiftId(shiftIds) {
         const client = getClient();
         if (!client) return;
         const { data } = await client.auth.getSession();
-        if (!data || !data.session) return; // not logged in, nothing to protect
+        if (!data || !data.session) return;
 
-        // the page being opened is itself a sign of life, unless the stored time is already far too old
-        // (a returning user after a long break must still be signed out)
         const stored = storedActivity();
         if (!stored || Date.now() - stored < IDLE_LIMIT_MS) markActivity();
 
@@ -232,7 +217,7 @@ async function fetchBreaksByShiftId(shiftIds) {
         ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart', 'click'].forEach(name => {
             window.addEventListener(name, () => {
                 const now = Date.now();
-                if (now - lastMove < 1000) return; // at most one write per second
+                if (now - lastMove < 1000) return;
                 lastMove = now;
                 markActivity();
             }, { passive: true });
